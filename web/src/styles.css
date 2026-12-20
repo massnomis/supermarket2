@@ -1,0 +1,94 @@
+/* Palette carried over from the Streamlit app: near-black surfaces, green = cheaper, red = pricier. */
+:root {
+  --bg: #0b0b0b;
+  --surface: #161616;
+  --surface-2: #1f1f1f;
+  --line: #2c2c2c;
+  --ink: #efefef;
+  --ink-2: #a6a6a6;
+  --green: #4ccb7a;
+  --red: #e5484d;
+  --accent: #4ccb7a;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Heebo', 'Arial Hebrew', sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.brand { font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; }
+.brand-2 { color: var(--green); }
+nav { display: flex; gap: 18px; }
+nav a { color: var(--ink-2); text-decoration: none; }
+nav a.active, nav a:hover { color: var(--ink); }
+
+main { width: 100%; max-width: 980px; margin: 0 auto; padding: 32px 24px 48px; flex: 1; }
+h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.01em; }
+.page-title { font-size: clamp(24px, 3.2vw, 34px); }
+h2 { font-size: 20px; margin: 32px 0 12px; }
+.eyebrow { color: var(--green); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 8px; }
+.lede { color: var(--ink-2); font-size: 18px; max-width: 640px; margin: 0 0 24px; }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+.back { display: inline-block; margin-bottom: 12px; }
+
+.hero { padding: 24px 0 8px; }
+.searchbox { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+.searchbox input { flex: 1 1 280px; min-width: 0; font: inherit; font-size: 17px; padding: 12px 14px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
+.searchbox input::placeholder { color: #7a7a7a; }
+.searchbox button { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 10px; border: 0;
+  background: var(--green); color: #07140c; cursor: pointer; }
+.searchbox button:disabled { opacity: 0.45; cursor: not-allowed; }
+.examples { list-style: none; padding: 0; margin: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.examples a { display: inline-block; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--ink); text-decoration: none; background: var(--surface); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 28px 0; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.stat-value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-label { color: var(--ink-2); font-size: 14px; }
+.stat.good .stat-value { color: var(--green); }
+.stat.bad .stat-value { color: var(--red); }
+
+.notice { background: var(--surface-2); border: 1px solid var(--line); border-left: 4px solid var(--red);
+  padding: 14px 16px; border-radius: 10px; margin: 16px 0; }
+.callout { background: var(--surface); border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line); }
+.tag { margin-inline-start: 8px; font-size: 12px; color: #07140c; background: var(--green); padding: 2px 8px; border-radius: 999px; }
+
+.results { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.results a { display: flex; flex-direction: column; padding: 12px 14px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; }
+.results a:hover { border-color: var(--green); }
+.result-meta { color: var(--ink-2); font-size: 14px; }
+
+.product-head { margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: start; }
+thead th { color: var(--ink-2); font-weight: 600; font-size: 13px; background: var(--surface); }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+tbody th { font-weight: 600; }
+.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.footer { border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; padding: 20px 24px; text-align: center; }
+
+@media (max-width: 640px) {
+  .topbar { padding: 12px 16px; }
+  main { padding: 20px 16px 36px; }
+  .table-wrap table thead { display: none; }
+  .table-wrap tbody tr { display: grid; gap: 4px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .table-wrap td, .table-wrap th { border: 0; padding: 0; text-align: start; white-space: normal; }
+  .table-wrap td::before { color: var(--ink-2); font-size: 12px; display: block; }
+  .table-wrap td:nth-child(2)::before { content: 'Stores'; }
+  .table-wrap td:nth-child(3)::before { content: 'Typical'; }
+  .table-wrap td:nth-child(4)::before { content: 'Range'; }
+  .table-wrap td:nth-child(5)::before { content: 'Cheapest store'; }
+}
