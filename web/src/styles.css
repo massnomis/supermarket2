@@ -118,3 +118,13 @@ ul.notes { padding-inline-start: 18px; display: grid; gap: 6px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td, tr.clickable:hover th { background: var(--surface-2); }
 @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+
+button.link-button { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-weight: 600; text-align: start; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip, button.primary { font: inherit; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--green); color: #07140c; border: 0; font-weight: 600; padding: 10px 16px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+input.qty { width: 80px; }
+
+.chart-block { margin-bottom: 18px; }

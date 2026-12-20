@@ -8,11 +8,12 @@ import tempfile
 from pathlib import Path
 
 STUB = Path(tempfile.mkdtemp(prefix="supermarkets-stub-"))
-(STUB / "config.py").write_text("LIVE_FEED_DAYS = 7\n")
+(STUB / "config.py").write_text("LIVE_FEED_DAYS = 7\nSTAPLES = ((7290004131074, 'Milk', '🥛'),)\n")
 (STUB / "categories.py").write_text("")
 (STUB / "catalog.py").write_text("")
-for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesale", "exotic"):
+for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesale"):
     (STUB / f"{name}.py").write_text("")
+(STUB / "exotic.py").write_text("EXOTIC_KEYS = ()\n")
 (STUB / "osm_client.py").write_text(
     "class OSMError(RuntimeError):\n"
     "    def __init__(self, msg='', status=None, path=None):\n"

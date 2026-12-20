@@ -126,3 +126,26 @@ def test_stores_filters_and_counts(client, fake):
     assert body["stores"][0]["store_id"] == "1"
     assert body["towns_count"] == 1
     assert body["truncated"] is False
+
+
+def test_basket_rejects_product_without_barcode(client):
+    body = {"items": [{"kind": "product", "label": "x", "qty": 1, "barcodes": []}]}
+    assert client.post("/api/basket", json=body).status_code == 400
+
+
+def test_basket_rejects_bad_quantity_and_empty_lists(client):
+    assert client.post("/api/basket", json={"items": []}).status_code == 422
+    body = {"items": [{"kind": "produce", "label": "x", "qty": 0, "key": "mango"}]}
+    assert client.post("/api/basket", json=body).status_code == 422
+
+
+def test_staple_history_refuses_unknown_barcode(client):
+    assert client.get("/api/history/staples/123").status_code == 404
+
+
+def test_wholesale_history_period_is_checked(client):
+    assert client.get("/api/wholesale/1/history", params={"period": "daily"}).status_code == 422
+
+
+def test_exotic_item_refuses_unknown_key(client):
+    assert client.get("/api/exotic/banana").status_code == 404

@@ -9,14 +9,16 @@ const sections: { title: string; links: { to: string; label: string }[] }[] = [
       { to: '/search', label: 'Compare prices' },
       { to: '/index', label: 'Staples index' },
       { to: '/deals', label: 'Deals' },
+      { to: '/history', label: 'Price history' },
     ],
   },
-  { title: 'Produce & meat', links: [{ to: '/wholesale', label: 'Wholesale' }, { to: '/meat', label: 'Meat & cheese' }] },
+  { title: 'Produce & meat', links: [{ to: '/season', label: 'In season' }, { to: '/exotic', label: 'Exotic fruit' }, { to: '/wholesale', label: 'Wholesale' }, { to: '/meat', label: 'Meat & cheese' }] },
   {
     title: 'Shop & stores',
     links: [
       { to: '/chains', label: 'Chains' },
       { to: '/who-sells-what', label: 'Who sells what' },
+      { to: '/basket', label: 'Basket' },
       { to: '/stores', label: 'Store finder' },
     ],
   },

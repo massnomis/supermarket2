@@ -226,6 +226,83 @@ export const api = {
     >('/api/wholesale'),
   wholesaleHistory: (productId: number) =>
     getJson<{ points: Json[] }>(`/api/wholesale/${productId}/history?period=monthly`),
+  season: (kind: string) =>
+    getJson<
+      | { ready: false; building: boolean; message: string }
+      | {
+          ready: true
+          month: string
+          kind: string
+          cheapest_kg: Json | null
+          biggest_drop: Json | null
+          falling_count: number
+          items: Json[] & { key: string; item: string; typical: number; basis: string; months: string[] }[]
+        }
+    >(`/api/season?kind=${kind}`),
+  seasonItem: (key: string) =>
+    getJson<{
+      item: Json & { key: string; item: string; emoji: string }
+      history: { date: string; typical: number; cheapest_chain: string; stores: number }[]
+      brands: Json[]
+      varieties: Json[]
+    }>(`/api/season/${encodeURIComponent(key)}`),
+  exotic: () =>
+    getJson<
+      | { ready: false; message: string }
+      | {
+          ready: true
+          fruits_priced: number
+          fruits_total: number
+          not_priced: Json[]
+          stores_selling: number
+          lineup: Json[] & { key: string; item: string; priced: boolean; typical: number; basis: string }[]
+          markups: Json[] & { key: string; markup: number; wholesale: number; shelf: number; basis: string }[]
+          chains: Json[]
+        }
+    >('/api/exotic'),
+  exoticItem: (key: string) =>
+    getJson<{ key: string; chains: Json[]; stores: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
+  basket: (items: { kind: string; label: string; qty: number; barcodes: number[]; key?: string }[]) =>
+    fetch('/api/basket', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ items }),
+    }).then(async (r) => {
+      if (!r.ok) {
+        let detail = `HTTP ${r.status}`
+        try {
+          const body = (await r.json()) as { detail?: unknown }
+          if (typeof body.detail === 'string') detail = body.detail
+        } catch {
+          /* keep status */
+        }
+        throw new ApiError(r.status, detail)
+      }
+      return r.json() as Promise<{
+        items: Json[]
+        typical_total: number
+        missing_barcodes: number[]
+        stores: Json[]
+        banners: Json[]
+        pairs: Json[]
+      }>
+    }),
+  shelfSearch: (q: string) =>
+    getJson<{ query: string; items: Json[] }>(`/api/history/shelf/search?q=${encodeURIComponent(q)}`),
+  shelfHistory: (code: string) =>
+    getJson<{
+      item_code: string
+      truncated: boolean
+      current: Json[]
+      steps: Json[] & { chain: string; date: string; price: number; band: string }[]
+      record_start: string | null
+      promotions: Json[]
+    }>(`/api/history/shelf/${encodeURIComponent(code)}`),
+  staples: () => getJson<{ items: { barcode: string; label: string; emoji: string }[] }>('/api/history/staples'),
+  stapleHistory: (barcode: string) =>
+    getJson<{ barcode: string; points: Json[]; stores_now: number; error: string | null }>(
+      `/api/history/staples/${encodeURIComponent(barcode)}`,
+    ),
   pipeline: () =>
     getJson<{
       status: string

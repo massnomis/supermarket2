@@ -36,24 +36,33 @@ Tests use a stub of the data layer and need no token or cache:
 
 ## Pages
 
+Every section of the Streamlit app has a page. Tables and bar or line charts replace the Streamlit
+visuals; the maps and some charts are not built yet (see "Not yet" below).
+
 | Section | Page | Status |
 | --- | --- | --- |
 | Prices | Overview (`/`) | Done |
-| Prices | Compare prices (`/search`, `/products/{barcode}`) | Done: banners, towns, every store, deals on demand. Price spread chart not yet. |
-| Prices | Staples index (`/index`) | Done |
-| Prices | Deals (`/deals`) | Done: bargains, banner deals, promotions |
-| Prices | Price history | Not yet |
-| Produce & meat | Wholesale (`/wholesale`) | Done: latest survey, index, movers, shelf markup, item history |
-| Produce & meat | Meat & cheese (`/meat`) | Done: banner index, products, towns |
-| Produce & meat | Season, exotic produce | Not yet |
-| Shop & stores | Chains (`/chains`, `/chains/{brand}`) | Done |
-| Shop & stores | Store finder (`/stores`, `/stores/{id}`) | Done: filters, directory, store price. Map view not yet. |
-| Shop & stores | Who sells what (`/who-sells-what`) | Done: tiers, aisle grid, store profiles |
-| Shop & stores | Basket builder | Not yet |
-| Data | Pipeline (`/pipeline`) | Done: status, stale feeds, feeds table. Timeline charts unavailable (upstream returns 403). |
+| Prices | Compare prices (`/search`, `/products/{barcode}`) | Done: banners, towns, every store, deals on demand. Price-spread chart and map not yet. |
+| Prices | Staples index (`/index`) | Done: table with bars as numbers. Diverging chart not yet. |
+| Prices | Deals (`/deals`) | Done: bargains, banner deals, promotions. Featured cards and map not yet. |
+| Prices | Price history (`/history`) | Done: shelf timelines from over.org.il, staples series. Tzrifin history is on the Wholesale page. |
+| Produce & meat | In season (`/season`) | Done: items, typical and cheapest brand, item history, brands, varieties. Calendar chart not yet. |
+| Produce & meat | Exotic fruit (`/exotic`) | Done: prices, chains, market markup, who carries what. Trend charts and store map not yet. |
+| Produce & meat | Wholesale (`/wholesale`) | Done: latest survey, index, movers, shelf markup, item history. Board chart not yet. |
+| Produce & meat | Meat & cheese (`/meat`) | Done: banner index, products, towns. Map not yet. |
+| Shop & stores | Chains (`/chains`, `/chains/{brand}`) | Done: banners, towns list, staples index. Town map not yet. |
+| Shop & stores | Store finder (`/stores`, `/stores/{id}`) | Done: filters, directory, store price and rank. Map and in-store search not yet. |
+| Shop & stores | Who sells what (`/who-sells-what`) | Done: tiers, plain-language differences, aisle grid, store profiles |
+| Shop & stores | Basket (`/basket`) | Done: list kept in the browser, store totals, banner totals, two-store split. Map not yet. |
+| Data | Pipeline (`/pipeline`) | Done: status, stale feeds, feeds table. Timeline charts are unavailable: the upstream returns 403 for them. |
 
-The web app's maps are replaced by lists and bars for now. Map views need a map library and the town
-shapes; they are planned after the remaining pages.
+## Not yet
+
+- Maps: the store finder, chains, deals, season, exotic, meat and basket maps. They need a map library
+  and the town shapes from the Streamlit app's assets.
+- Charts that are still tables: staples and wholesale diverging bars, the season calendar, exotic trends.
+- Two-store basket split shows raw fields; it needs proper labels.
+- Testing: the API has stub-based tests (`api/tests`). The web app has no browser tests yet.
 
 ## API
 
