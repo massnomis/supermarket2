@@ -36,3 +36,27 @@ def test_unknown_or_empty_inputs_give_empty_results():
     assert towns.area_stores(_stores(), "99").empty
     assert towns.area_summary(pd.DataFrame()).empty
     assert towns.area_stores(pd.DataFrame(), "1").empty
+
+
+def _hood_stores() -> pd.DataFrame:
+    df = _stores()
+    df["hood"] = [7, 7, 9, None]  # a and b share a neighbourhood in area 1; c is in area 2
+    return df
+
+
+def test_hood_summary_lists_neighbourhoods_of_one_area_with_names():
+    out = towns.hood_summary(_hood_stores(), "1", {7: {"name": "Old Town"}})
+    assert list(out["hood"]) == [7]
+    assert out.loc[0, "hood_name"] == "Old Town"
+    assert out.loc[0, "stores"] == 2
+    assert out.loc[0, "est_total"] == 25.0
+
+
+def test_hood_stores_lists_one_neighbourhood_cheapest_first():
+    picked = towns.hood_stores(_hood_stores(), "1", 7)
+    assert list(picked["store_id"]) == ["b", "a"]
+
+
+def test_hood_helpers_handle_missing_hood_column():
+    assert towns.hood_summary(_stores(), "1", {}).empty
+    assert towns.hood_stores(_stores(), "1", 7).empty

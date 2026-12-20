@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { featurePath, loadAreas, osmTiles, project, viewFor, type Geo } from '../geo'
+import { featurePath, loadOutlines, osmTiles, project, viewFor, type Geo } from '../geo'
 
 export type Dot = {
   lat: number
@@ -25,24 +25,26 @@ type Props = {
   // Clicking an area outline picks it (the page lists the same areas in a control, for keyboard use).
   onAreaClick?: (areaId: string) => void
   selectedArea?: string | null
+  // Where the outlines come from (default: the town shapes).
+  outlineUrl?: string
 }
 
 // An SVG map: outlines and points only. Dots and outlines have hover titles; the list on the
 // page beside the map carries the same numbers for keyboard and screen reader users.
-export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea }: Props) {
+export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea, outlineUrl = '/api/geo/areas' }: Props) {
   const [geo, setGeo] = useState<Geo | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!outlines) return
     let live = true
-    loadAreas()
+    loadOutlines(outlineUrl)
       .then((g) => live && setGeo(g))
       .catch((e: Error) => live && setError(e.message))
     return () => {
       live = false
     }
-  }, [outlines])
+  }, [outlines, outlineUrl])
 
   const view = viewFor(dots)
   // Sizes are given in screen pixels and converted to map units (about 560 px across).

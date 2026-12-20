@@ -13,18 +13,23 @@ export type Geo = {
 // Israel, roughly: the default view when a page has no points of its own.
 export const ISRAEL = { west: 34.2, east: 35.95, south: 29.45, north: 33.35 }
 
-let areasPromise: Promise<Geo> | null = null
-export function loadAreas(): Promise<Geo> {
-  if (!areasPromise) {
-    areasPromise = fetch('/api/geo/areas', { headers: { Accept: 'application/geo+json' } }).then((r) => {
+// Outline sources by URL (the town shapes, or the neighbourhood shapes of a chosen town).
+const outlinePromises = new Map<string, Promise<Geo>>()
+export function loadOutlines(url: string): Promise<Geo> {
+  let promise = outlinePromises.get(url)
+  if (!promise) {
+    promise = fetch(url, { headers: { Accept: 'application/geo+json' } }).then((r) => {
       if (!r.ok) throw new Error(`outlines HTTP ${r.status}`)
       return r.json() as Promise<Geo>
     })
-    areasPromise.catch(() => {
-      areasPromise = null
-    })
+    promise.catch(() => outlinePromises.delete(url))
+    outlinePromises.set(url, promise)
   }
-  return areasPromise
+  return promise
+}
+
+export function loadAreas(): Promise<Geo> {
+  return loadOutlines('/api/geo/areas')
 }
 
 // Mercator, in the same units as longitude/latitude scaled to a 1000-wide canvas.

@@ -9,7 +9,7 @@ from ..bridge import data as D
 from ..bridge import produce as P
 from ..errors import upstream
 from ..frames import records
-from ..logic import towns
+from ..logic import hoods, towns
 
 router = APIRouter(prefix="/api", tags=["basket"])
 MAX_ITEMS = 60
@@ -29,6 +29,8 @@ class BasketRequest(BaseModel):
     items: list[BasketItem] = Field(min_length=1, max_length=MAX_ITEMS)
     # An area (town) id from the map. When set, the response lists that area's stores too.
     area: str | None = Field(default=None, max_length=40)
+    # A neighbourhood id (from the map of that area). Its stores are listed too.
+    hood: int | None = Field(default=None, ge=0)
 
 
 def _with_directory(stores):
@@ -67,9 +69,14 @@ def basket(req: BasketRequest) -> dict:
     stores = res.stores.sort_values("est_total") if not res.stores.empty else res.stores
     if not stores.empty:
         stores = _with_directory(stores)
+        hood_of = hoods.store_hoods()
+        stores["hood"] = stores["store_id"].map(lambda sid: hood_of.get(sid))
     # Every compared store with a mapped area, so the map can show each town's cheapest store.
     areas = towns.area_summary(stores)
     picked = towns.area_stores(stores, req.area) if req.area else stores.iloc[0:0]
+    names = hoods.hood_names()
+    hood_rows = towns.hood_summary(stores, req.area, names) if req.area else stores.iloc[0:0]
+    in_hood = towns.hood_stores(stores, req.area, req.hood) if req.area and req.hood is not None else stores.iloc[0:0]
     return {
         "items": records(res.items),
         "typical_total": round(float(res.typical_total), 2),
@@ -80,4 +87,7 @@ def basket(req: BasketRequest) -> dict:
         "areas": records(areas),
         "area": req.area,
         "area_stores": records(picked, AREA_COLUMNS),
+        "hoods": records(hood_rows),
+        "hood": req.hood,
+        "hood_stores": records(in_hood, AREA_COLUMNS),
     }

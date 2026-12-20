@@ -264,11 +264,15 @@ export const api = {
     >('/api/exotic'),
   exoticItem: (key: string) =>
     getJson<{ key: string; chains: Json[]; stores: Json[]; map: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
-  basket: (items: { kind: string; label: string; qty: number; barcodes: number[]; key?: string }[], area?: string | null) =>
+  basket: (
+    items: { kind: string; label: string; qty: number; barcodes: number[]; key?: string }[],
+    area?: string | null,
+    hood?: number | null,
+  ) =>
     fetch('/api/basket', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ items, area: area ?? null }),
+      body: JSON.stringify({ items, area: area ?? null, hood: hood ?? null }),
     }).then(async (r) => {
       if (!r.ok) {
         let detail = `HTTP ${r.status}`
@@ -290,6 +294,9 @@ export const api = {
         areas: Json[]
         area: string | null
         area_stores: Json[]
+        hoods: Json[]
+        hood: number | null
+        hood_stores: Json[]
       }>
     }),
   shelfSearch: (q: string) =>
