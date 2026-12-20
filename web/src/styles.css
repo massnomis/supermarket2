@@ -133,3 +133,4 @@ input.qty { width: 80px; }
 .map svg { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: block; }
 .map-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
 .legend-bar { display: inline-block; width: 120px; height: 10px; border-radius: 5px; vertical-align: middle; }
+.map-tiles image { filter: brightness(0.55) saturate(0.7); }

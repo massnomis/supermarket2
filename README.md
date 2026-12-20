@@ -58,8 +58,8 @@ visuals; the maps and some charts are not built yet (see "Not yet" below).
 
 ## Not yet
 
-- Maps: the store finder, chains, deals, season, exotic, meat and basket maps. They need a map library
-  and the town shapes from the Streamlit app's assets.
+- Maps use OpenStreetMap street tiles from tile.openstreetmap.org, so the browser contacts that host.
+  OSM's tile policy asks for light use; a busy public site should switch to a tile provider or a proxy.
 - Charts that are still tables: staples and wholesale diverging bars, the season calendar, exotic trends.
 - Two-store basket split shows raw fields; it needs proper labels.
 - Testing: the API has stub-based tests (`api/tests`). The web app has no browser tests yet.

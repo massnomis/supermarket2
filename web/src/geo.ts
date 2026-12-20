@@ -107,3 +107,34 @@ export function pointOf(row: Record<string, unknown>): { lat: number; lon: numbe
   }
   return pick(row.dot_lat, row.dot_lon) ?? pick(row.lat, row.lon)
 }
+
+// OpenStreetMap "standard" raster tiles, laid out in the same projected units as the map.
+// A tile at zoom z covers 1000 / 2^z units; zoom is chosen so about three tiles span the view.
+export type Tile = { key: string; url: string; x: number; y: number; size: number }
+
+export function osmTiles(view: { x: number; y: number; w: number; h: number }): Tile[] {
+  let z = Math.min(17, Math.max(1, Math.round(Math.log2(3000 / view.w))))
+  for (;;) {
+    const n = 2 ** z
+    const size = 1000 / n
+    const x0 = Math.max(0, Math.floor(view.x / size))
+    const x1 = Math.min(n - 1, Math.floor((view.x + view.w) / size))
+    const y0 = Math.max(0, Math.floor(view.y / size))
+    const y1 = Math.min(n - 1, Math.floor((view.y + view.h) / size))
+    const count = (x1 - x0 + 1) * (y1 - y0 + 1)
+    if (count <= 64 || z === 1) {
+      const tiles: Tile[] = []
+      for (let tx = x0; tx <= x1; tx++)
+        for (let ty = y0; ty <= y1; ty++)
+          tiles.push({
+            key: `${z}/${tx}/${ty}`,
+            url: `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`,
+            x: tx * size,
+            y: ty * size,
+            size,
+          })
+      return tiles
+    }
+    z -= 1
+  }
+}
