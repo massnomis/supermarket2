@@ -22,11 +22,14 @@ type Props = {
   height?: number
   // Draw OpenStreetMap street tiles under the map (on by default).
   tiles?: boolean
+  // Clicking an area outline picks it (the page lists the same areas in a control, for keyboard use).
+  onAreaClick?: (areaId: string) => void
+  selectedArea?: string | null
 }
 
 // An SVG map: outlines and points only. Dots and outlines have hover titles; the list on the
 // page beside the map carries the same numbers for keyboard and screen reader users.
-export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true }: Props) {
+export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea }: Props) {
   const [geo, setGeo] = useState<Geo | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -69,9 +72,11 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
               d={featurePath(f.geometry)}
               fill={fills?.[f.properties.area_id] ?? (tiles ? 'rgb(20, 20, 20)' : '#1b1b1b')}
               fillOpacity={tiles ? 0.55 : 1}
-              stroke="#3a3a3a"
-              strokeWidth={0.8 * u}
+              stroke={f.properties.area_id === selectedArea ? '#ffffff' : '#3a3a3a'}
+              strokeWidth={(f.properties.area_id === selectedArea ? 2.4 : 0.8) * u}
               fillRule="evenodd"
+              className={onAreaClick ? 'map-area picks' : 'map-area'}
+              onClick={onAreaClick ? () => onAreaClick(f.properties.area_id) : undefined}
             >
               <title>
                 {(f.properties.name_en || f.properties.name_he || '') +
