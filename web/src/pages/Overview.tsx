@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import SearchBox from '../components/SearchBox'
-import { api, type Chain } from '../api'
+import { Loading, Notice, Stat, Stats } from '../components/ui'
+import { api, count, type Overview as OverviewData } from '../api'
 
 const examples = [
   { label: 'Cottage cheese', q: 'קוטג' },
@@ -10,17 +12,12 @@ const examples = [
 ]
 
 export default function Overview() {
-  const [chains, setChains] = useState<Chain[] | null>(null)
+  const [data, setData] = useState<OverviewData | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    api
-      .chains()
-      .then((d) => setChains(d.chains))
-      .catch((e: Error) => setError(e.message))
+    api.overview().then(setData).catch((e: Error) => setError(e.message))
   }, [])
-
-  const totalStores = chains?.reduce((sum, c) => sum + c.stores, 0) ?? null
 
   return (
     <>
@@ -28,37 +25,38 @@ export default function Overview() {
         <p className="eyebrow">Israel's grocery prices, in the open</p>
         <h1>What things cost, and where it's cheapest.</h1>
         <p className="lede">
-          Every Israeli food chain publishes its prices every day. This turns those files into
-          answers: one product, every chain, every store.
+          Every Israeli food chain publishes its prices every day. This turns those files into answers: one product,
+          every chain, every store.
         </p>
         <SearchBox autoFocus />
         <ul className="examples" aria-label="Examples">
           {examples.map((ex) => (
             <li key={ex.q}>
-              <a href={`/search?q=${encodeURIComponent(ex.q)}`}>{ex.label}</a>
+              <Link to={`/search?q=${encodeURIComponent(ex.q)}`}>{ex.label}</Link>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="stats" aria-label="Coverage">
-        <Stat label="Chains" value={chains ? chains.length.toString() : error ? '—' : '…'} />
-        <Stat label="Stores publishing" value={totalStores !== null ? totalStores.toLocaleString('en') : '…'} />
-      </section>
-      {error && (
-        <p role="alert" className="notice">
-          Couldn't load coverage right now ({error}). Search still works.
-        </p>
+      {error && <Notice tone="error">Couldn't load coverage right now ({error}). Search still works.</Notice>}
+      {!data && !error && <Loading what="coverage" />}
+      {data && (
+        <Stats>
+          <Stat label="Chains" value={count(data.chains)} hint={`${data.live_chains} publishing in the last ${data.live_days} days`} />
+          <Stat label="Stores publishing" value={count(data.stores)} />
+          <Stat label="Towns" value={count(data.towns)} />
+          <Stat
+            label="Data pipeline"
+            value={data.pipeline_status}
+            tone={data.pipeline_status === 'healthy' ? 'good' : 'bad'}
+            hint={`${data.stale_feeds} feeds with no recent file`}
+          />
+        </Stats>
       )}
+      <p className="muted small">
+        Browse by <Link to="/chains">chain</Link>, the <Link to="/index">staples index</Link>, or today's{' '}
+        <Link to="/deals">deals</Link>.
+      </p>
     </>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="stat">
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
-    </div>
   )
 }

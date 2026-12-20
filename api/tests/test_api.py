@@ -1,183 +1,123 @@
-"""API tests with the upstream faked: no network, no token needed."""
+from __future__ import annotations
 
-import httpx
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
-from app import main
-from app.osm import OSMClient, UpstreamError, shape_product
-
-CROSS = {
-    "productBarcode": 7290000066318,
-    "productName": "במבה אסם 80 גרם",
-    "overallStatistics": {
-        "minPrice": 2.9,
-        "maxPrice": 9.9,
-        "avgPrice": 6.677,
-        "totalStores": 1671,
-        "totalChains": 48,
-    },
-    "chainComparison": [
-        {
-            "chainId": "c2",
-            "chainName": "יקר",
-            "chainCode": "2",
-            "storeCount": 1,
-            "minPrice": 9.9,
-            "maxPrice": 9.9,
-            "avgPrice": 9.9,
-            "storePrices": [{"storeName": "ת", "city": "תל אביב", "totalPrice": 9.9}],
-        },
-        {
-            "chainId": "c1",
-            "chainName": "זול",
-            "chainCode": "1",
-            "storeCount": 2,
-            "minPrice": 2.9,
-            "maxPrice": 3.9,
-            "avgPrice": 3.4,
-            "storePrices": [
-                {"storeName": "א", "city": "חדרה", "totalPrice": 3.9, "isOnSale": False},
-                {"storeName": "ב", "city": "באר שבע", "totalPrice": 2.9, "isOnSale": True},
-            ],
-        },
-    ],
-}
+from app.frames import clean, records
+from app.bridge import data as D
 
 
-@pytest.fixture
-def api(monkeypatch):
-    fake = type("Fake", (), {})()
-    fake.cross_chain = lambda barcode: CROSS if barcode == "7290000066318" else None
-    fake.barcode = lambda barcode: {"productName": "במבה אסם{80ג", "unitOfMeasure": "1 KG"}
-    fake.search = lambda q, limit: [
-        {"productBarcode": 7290000066318, "productName": "במבה", "unitOfMeasure": "80 גרם"}
-    ]
-    fake.chains = lambda: [
-        {"chain": {"id": "c1", "chainName": "זול", "chainCode": 1}, "statistics": {"storeCount": 3}}
-    ]
-    monkeypatch.setattr(main, "client", lambda: fake)
-    main._cache.clear()
-    return TestClient(main.app)
+def test_clean_turns_pandas_and_numpy_values_into_json_values():
+    assert clean(float("nan")) is None
+    assert clean(pd.NaT) is None
+    assert clean(pd.Timestamp("2026-12-20", tz="UTC")) == "2026-12-20T00:00:00+00:00"
+    assert clean(np.int64(7)) == 7
+    assert clean(np.float64(1.23456789)) == 1.2346
+    assert clean(float("inf")) is None
 
 
-def test_health(api):
-    assert api.get("/api/health").json() == {"status": "ok"}
+def test_records_skips_missing_columns_and_handles_empty_frames():
+    df = pd.DataFrame({"a": [1, None], "b": ["x", "y"]})
+    assert records(df, ["a", "missing"]) == [{"a": 1.0}, {"a": None}]
+    assert records(pd.DataFrame()) == []
 
 
-def test_product_is_sorted_cheapest_chain_first_with_cheapest_store(api):
-    body = api.get("/api/products/7290000066318").json()
-    assert body["name"] == "במבה אסם 80 גרם"  # the cleaner name, not the barcode record's "{80ג"
-    assert body["stats"] == {"min": 2.9, "max": 9.9, "avg": 6.68, "stores": 1671, "chains": 48}
-    assert [c["name"] for c in body["chains"]] == ["זול", "יקר"]
-    assert body["chains"][0]["cheapest_store"] == {
-        "name": "ב",
-        "city": "באר שבע",
-        "price": 2.9,
-        "on_sale": True,
-    }
+def test_health(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
 
 
-def test_unknown_barcode_is_404(api):
-    assert api.get("/api/products/1234567890123").status_code == 404
+def test_search_by_barcode_is_refused(client):
+    r = client.get("/api/search", params={"q": "7290000066318"})
+    assert r.status_code == 400
 
 
-def test_bad_barcode_is_400_before_any_upstream_call(api):
-    assert api.get("/api/products/abc").status_code == 400
+def test_search_returns_results_as_strings(client, fake):
+    setattr_, mod = fake
+    setattr_(mod, "search_products", lambda q: pd.DataFrame(
+        [{"barcode": 7290000066318, "name": "במבה", "manufacturer": "אסם", "feeds": 40, "score": 1}]
+    ))
+    body = client.get("/api/search", params={"q": "במבה"}).json()
+    assert body["count"] == 1
+    assert body["results"][0]["barcode"] == "7290000066318"
 
 
-def test_search_returns_shaped_results_and_refuses_barcodes(api):
-    body = api.get("/api/search", params={"q": "במבה"}).json()
-    assert body["results"] == [
-        {"barcode": "7290000066318", "name": "במבה", "manufacturer": ""}
-    ]
-    assert api.get("/api/search", params={"q": "7290000066318"}).status_code == 400
+def test_product_404_when_no_price(client, fake):
+    setattr_, mod = fake
+    setattr_(mod, "product_prices", lambda bc: SimpleNamespace(empty=True))
+    assert client.get("/api/products/7290000066318").status_code == 404
 
 
-def test_chains_list(api):
-    assert api.get("/api/chains").json() == {
-        "count": 1,
-        "chains": [{"id": "c1", "name": "זול", "code": "1", "stores": 3}],
-    }
+def test_product_uses_median_typical_and_sorted_stores(client, fake):
+    setattr_, mod = fake
+    stores = pd.DataFrame([
+        {"store_id": "1", "banner": "A", "brand": "A", "store_name": "S1", "city_en": "X", "city_key": "x", "price": 4.0},
+        {"store_id": "2", "banner": "B", "brand": "B", "store_name": "S2", "city_en": "Y", "city_key": "y", "price": 2.5},
+    ])
+    banners = pd.DataFrame([
+        {"banner": "B", "brand": "B", "stores": 1, "min": 2.5, "median": 2.5, "max": 2.5, "vs_typical": -20.0},
+    ])
+    pp = SimpleNamespace(barcode=1, name="מוצר", manufacturer="", stores=stores, typical=3.25, empty=False)
+    setattr_(mod, "product_prices", lambda bc: pp)
+    setattr_(mod, "banner_summary", lambda df, typical: banners)
+    body = client.get("/api/products/7290000066318").json()
+    assert body["stats"]["typical"] == 3.25
+    assert body["cheapest"]["price"] == 2.5
+    assert [s["price"] for s in body["stores"]] == [2.5, 4.0]
+    assert body["banners"][0]["banner"] == "B"
 
 
-def test_upstream_failure_is_a_clear_502(monkeypatch):
-    class Broken:
-        def cross_chain(self, barcode):
-            raise UpstreamError("upstream returned HTTP 503")
+def test_upstream_error_becomes_502(client, fake):
+    setattr_, mod = fake
+    from osm_client import OSMError  # the stub's class
 
-    monkeypatch.setattr(main, "client", lambda: Broken())
-    main._cache.clear()
-    r = TestClient(main.app).get("/api/products/7290000066318")
+    def boom(bc):
+        raise OSMError("down")
+
+    setattr_(mod, "product_prices", boom)
+    r = client.get("/api/products/7290000066318")
     assert r.status_code == 502
-    assert "503" in r.json()["detail"]
 
 
-def test_client_sends_the_token_only_as_a_bearer_header():
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["auth"] = request.headers["Authorization"]
-        seen["url"] = str(request.url)
-        return httpx.Response(200, json={"items": []})
-
-    c = OSMClient(token="secret-token", base="https://example.test", transport=httpx.MockTransport(handler))
-    assert c.search("x") == []
-    assert seen["auth"] == "Bearer secret-token"
-    assert "secret-token" not in seen["url"]
+def test_bad_barcode_is_400(client):
+    assert client.get("/api/products/abc").status_code == 400
 
 
-def test_missing_token_fails_loudly(monkeypatch):
-    monkeypatch.delenv("OSM_API_TOKEN", raising=False)
-    with pytest.raises(UpstreamError):
-        OSMClient()
+def test_index_rows_are_filtered_by_store_count(client, fake):
+    setattr_, mod = fake
+    setattr_(mod, "staples_prices", lambda block=True: {})
+    index_rows = pd.DataFrame([
+        {"banner": "one", "brand": "one", "items": 10, "stores": 1, "index": 90.0, "vs_typical": -10.0},
+        {"banner": "many", "brand": "many", "items": 12, "stores": 30, "index": 95.0, "vs_typical": -5.0},
+    ])
+    setattr_(mod, "price_index", lambda prices: SimpleNamespace(index=index_rows))
+    body = client.get("/api/index", params={"min_stores": 5}).json()
+    assert [r["banner"] for r in body["rows"]] == ["many"]
 
 
-def test_shape_product_handles_missing_data():
-    out = shape_product("1", None, None)
-    assert out["chains"] == [] and out["stats"]["min"] is None
+def test_unknown_api_path_is_json_404(client):
+    assert client.get("/api/nope").status_code == 404
 
 
-def test_chain_placeholder_names_fall_back_to_the_code():
-    from app.osm import shape_chains
-
-    raw = [
-        {"chain": {"id": "x", "chainName": "''", "chainCode": 7290455000004}, "statistics": {"storeCount": 5}},
-        {"chain": {"id": "y", "chainName": "Dabach", "chainCode": 7290526500006}, "statistics": {"storeCount": 12}},
-    ]
-    out = shape_chains(raw)
-    assert [c["name"] for c in out] == ["Dabach", "7290455000004"]
-    assert out[0]["stores"] == 12
-
-
-def test_unknown_api_path_is_a_json_404_not_the_app_shell(api):
-    r = api.get("/api/nope")
-    assert r.status_code == 404
-
-
-def test_overall_cheapest_store_is_across_all_chains():
-    body = shape_product("7290000066318", None, CROSS)
-    assert body["cheapest"] == {
-        "chain": "זול",
-        "name": "ב",
-        "city": "באר שבע",
-        "price": 2.9,
-        "on_sale": True,
-    }
-
-
-def test_chain_range_comes_from_its_store_prices():
-    cross = {
-        "chainComparison": [
-            {
-                "chainName": "X",
-                "storeCount": 2,
-                "minPrice": 3.9,  # disagrees with the store prices on purpose
-                "maxPrice": 2.9,
-                "avgPrice": 3.4,
-                "storePrices": [{"totalPrice": 3.9}, {"totalPrice": 2.9}],
-            }
-        ]
-    }
-    chain = shape_product("1", None, cross)["chains"][0]
-    assert (chain["min"], chain["max"]) == (2.9, 3.9)
+def test_stores_filters_and_counts(client, fake):
+    setattr_, mod = fake
+    stores = pd.DataFrame([
+        {"store_id": "1", "is_live": True, "city": "חיפה", "city_en": "Haifa", "brand": "A", "banner": "A1",
+         "store_name": "סניף", "address": "הרצל", "postal": np.nan, "store_number": 1, "lat": 32.8, "lon": 35.0,
+         "last_seen": pd.NaT, "location_how": ""},
+        {"store_id": "2", "is_live": True, "city": "", "city_en": "", "brand": "B", "banner": "B1",
+         "store_name": "Other", "address": "", "postal": np.nan, "store_number": 2, "lat": np.nan, "lon": np.nan,
+         "last_seen": pd.NaT, "location_how": ""},
+        {"store_id": "3", "is_live": False, "city": "חיפה", "city_en": "Haifa", "brand": "A", "banner": "A1",
+         "store_name": "Gone", "address": "", "postal": np.nan, "store_number": 3, "lat": np.nan, "lon": np.nan,
+         "last_seen": pd.NaT, "location_how": ""},
+    ])
+    setattr_(mod, "stores_df", lambda: stores)
+    body = client.get("/api/stores", params={"brand": "A"}).json()
+    assert body["count"] == 1
+    assert body["stores"][0]["store_id"] == "1"
+    assert body["towns_count"] == 1
+    assert body["truncated"] is False

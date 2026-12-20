@@ -10,35 +10,60 @@ take on the Streamlit app in `~/funwithdata/supermarkets`, built as a proper web
 
 ## Run it
 
-Needs Python 3.11+ and Node 22+. The token is never committed.
+Needs Python 3.11+ and Node 22+. Secrets are never committed.
+
+The API reads the Streamlit app's data layer, so it needs a checkout of
+[funwithdata/supermarkets](https://github.com/massnomis/funwithdata) and the cache that app keeps
+current:
 
 ```bash
+export SUPERMARKETS_SRC="$HOME/funwithdata/supermarkets"        # the Streamlit app's code
+export SUPERMARKETS_CACHE_DIR="$HOME/Library/Application Support/supermarkets/cache"
+export OSM_API_TOKEN="<your Open Israeli Supermarkets token>"
 python3.11 -m venv ~/venvs/supermarket2 && ~/venvs/supermarket2/bin/pip install -r api/requirements.txt
 cd web && npm install && npm run build && cd ..
-export OSM_API_TOKEN="<your token>"
 ~/venvs/supermarket2/bin/uvicorn app.main:app --app-dir api --port 8800
 ```
 
-Open http://localhost:8800. For development with hot reload, run the API as above and
-`npm run dev` in `web/` (http://localhost:5173 proxies `/api`).
+Open http://localhost:8800. For hot reload during development, run `npm run dev` in `web/`
+(http://localhost:5173 proxies `/api` to port 8800).
 
-Tests: `~/venvs/supermarket2/bin/python -m pytest -q api/tests` (the upstream is faked; no token needed).
+The API never runs the data pipeline. Keep the Streamlit service (or its refresh jobs) running so the
+cache stays current; this app only reads it.
 
-## Routes
+Tests use a stub of the data layer and need no token or cache:
+`~/venvs/supermarket2/bin/python -m pytest -q api/tests`
 
-| Path | What it shows |
+## Pages
+
+| Section | Page | Status |
+| --- | --- | --- |
+| Prices | Overview (`/`) | Done |
+| Prices | Compare prices (`/search`, `/products/{barcode}`) | Done: banners, towns, every store, deals on demand. Price spread chart not yet. |
+| Prices | Staples index (`/index`) | Done |
+| Prices | Deals (`/deals`) | Done: bargains, banner deals, promotions |
+| Prices | Price history | Not yet |
+| Produce & meat | Season, exotic, wholesale, meat & cheese | Not yet |
+| Shop & stores | Chains (`/chains`, `/chains/{brand}`) | Done |
+| Shop & stores | Store finder (`/stores`, `/stores/{id}`) | Done: filters, directory, store price. Map view not yet. |
+| Shop & stores | Assortment ("who sells what"), basket | Not yet |
+| Data | Pipeline (`/pipeline`) | Done: status, stale feeds, feeds table. Timeline charts unavailable (upstream returns 403). |
+
+The web app's maps are replaced by lists and bars for now. Map views need a map library and the town
+shapes; they are planned after the remaining pages.
+
+## API
+
+| Path | What it returns |
 | --- | --- |
-| `/` | Search, examples, coverage (chains, stores) |
-| `/search?q=` | Name search results |
-| `/products/{barcode}` | Price range, cheapest store anywhere, every chain's position and cheapest store |
-| `/api/health`, `/api/chains`, `/api/search?q=`, `/api/products/{barcode}` | JSON |
-
-## Not yet built (compared with the Streamlit app)
-
-Price history, deals, season and exotic fruit, wholesale, the basket, the map views, and
-the "who sells what" matrix. Add them as API endpoints plus pages, one at a time.
-
-## Known differences
-
-- "Stores publishing" counts every store in the feed. The Streamlit app leaves out feeds that
-  have not updated in seven days, so its count is lower.
+| `GET /api/overview` | Coverage counts and pipeline status |
+| `GET /api/search?q=` | Product name search |
+| `GET /api/products/{barcode}` | Price per banner and store, typical price |
+| `GET /api/products/{barcode}/deals` | Current promotions for the product |
+| `GET /api/stores/{id}/price?barcode=` | One store's price for a product and its rank |
+| `GET /api/index?min_stores=` | Staples index per banner |
+| `GET /api/deals?min_off=&kind=` | Bargains, banner deals, promotions |
+| `GET /api/brands`, `GET /api/brands/{brand}` | Chains and their banners, towns, index |
+| `GET /api/stores?town=&brand=&q=` | Store directory |
+| `GET /api/pipeline` | Feed freshness and processing status |
+| `GET /api/health` | Liveness |
