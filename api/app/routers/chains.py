@@ -9,6 +9,7 @@ from ..bridge import data as D
 from ..bridge import config
 from ..errors import upstream, soft
 from ..frames import clean, records
+from ..logic.stores import filter_stores, live_stores
 
 router = APIRouter(prefix="/api", tags=["chains"])
 
@@ -86,7 +87,7 @@ def stores(
 ) -> dict:
     with upstream():
         all_stores = D.stores_df()
-    live = all_stores[all_stores["is_live"]]
+    live = live_stores(all_stores)
     towns = (
         live.loc[live["city"] != ""]
         .groupby("city")
@@ -94,17 +95,7 @@ def stores(
         .reset_index()
         .sort_values("count", ascending=False)
     )
-    df = live
-    if town:
-        df = df[df["city"] == town]
-    if brand:
-        df = df[df["brand"] == brand]
-    if q:
-        hay = (
-            df["store_name"].fillna("") + " " + df["address"].fillna("") + " " + df["banner"].fillna("")
-            + " " + df["city_en"].fillna("")
-        )
-        df = df[hay.str.contains(q.strip(), case=False, regex=False)]
+    df = filter_stores(live, town, brand, q)
     return {
         "count": int(len(df)),
         "towns_count": int(df.loc[df["city"] != "", "city"].nunique()),

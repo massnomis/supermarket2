@@ -206,6 +206,7 @@ export const api = {
           aisles: string[]
           grid: { banner: string; cells: Record<string, number | null> }[]
           stores: Json[]
+          map: Json[]
         }
     >('/api/assortment'),
   wholesale: () =>
@@ -245,6 +246,7 @@ export const api = {
       history: { date: string; typical: number; cheapest_chain: string; stores: number }[]
       brands: Json[]
       varieties: Json[]
+      map: Json[]
     }>(`/api/season/${encodeURIComponent(key)}`),
   exotic: () =>
     getJson<
@@ -261,7 +263,7 @@ export const api = {
         }
     >('/api/exotic'),
   exoticItem: (key: string) =>
-    getJson<{ key: string; chains: Json[]; stores: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
+    getJson<{ key: string; chains: Json[]; stores: Json[]; map: Json[] }>(`/api/exotic/${encodeURIComponent(key)}`),
   basket: (items: { kind: string; label: string; qty: number; barcodes: number[]; key?: string }[]) =>
     fetch('/api/basket', {
       method: 'POST',
@@ -303,6 +305,22 @@ export const api = {
     getJson<{ barcode: string; points: Json[]; stores_now: number; error: string | null }>(
       `/api/history/staples/${encodeURIComponent(barcode)}`,
     ),
+  mapStores: (f: { town?: string; brand?: string; q?: string }) => {
+    const qs = new URLSearchParams()
+    if (f.town) qs.set('town', f.town)
+    if (f.brand) qs.set('brand', f.brand)
+    if (f.q) qs.set('q', f.q)
+    return getJson<{ count: number; points: { id: string; lat: number; lon: number; banner: string; brand: string }[] }>(
+      `/api/map/stores?${qs.toString()}`,
+    )
+  },
+  mapAreas: (f: { town?: string; brand?: string; q?: string }) => {
+    const qs = new URLSearchParams()
+    if (f.town) qs.set('town', f.town)
+    if (f.brand) qs.set('brand', f.brand)
+    if (f.q) qs.set('q', f.q)
+    return getJson<{ max: number; areas: { area_id: string; stores: number }[] }>(`/api/map/areas?${qs.toString()}`)
+  },
   pipeline: () =>
     getJson<{
       status: string

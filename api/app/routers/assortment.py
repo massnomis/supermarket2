@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Query
 
 from ..bridge import assortment as A
+from ..bridge import data as D
 from ..errors import upstream
 from ..frames import records
 
@@ -34,8 +35,11 @@ def assortment(store_limit: int = Query(300, ge=1, le=2000)) -> dict:
         cells = {row["aisle"]: row["level"] for row in records(group, ["aisle", "level"])}
         grid.append({"banner": banner, "cells": cells})
 
+    coords = D.stores_df()[["store_id", "lat", "lon", "dot_lat", "dot_lon"]].drop_duplicates("store_id")
+    store_map = a.stores.drop_duplicates("store_id").merge(coords, on="store_id", how="left")
     return {
         "ready": True,
+        "map": records(store_map, ["store_id", "banner", "store_name", "tier", "level", "dot_lat", "dot_lon", "lat", "lon"]),
         "items_compared": int(a.inputs.items["item_id"].nunique()) if "item_id" in a.inputs.items else None,
         "banners_profiled": int(len(ranked)),
         "stores_profiled": int(len(a.stores)),

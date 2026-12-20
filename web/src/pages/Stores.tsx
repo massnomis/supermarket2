@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Bars, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, when, type StoreRow } from '../api'
+import StoreMap from '../components/StoreMap'
 
 type Result = Awaited<ReturnType<typeof api.stores>>
 
@@ -90,6 +91,9 @@ export default function Stores() {
             <p className="muted">No stores match these filters.</p>
           ) : (
             <>
+              <Section title="On the map" note="Towns are shaded by how many of these stores they have.">
+                <StoreMap label="Stores on the map" filters={{ town, brand, q: query }} areas />
+              </Section>
               <Section title="Stores by banner">
                 <Bars rows={data.by_banner.map((b) => ({ label: b.banner, value: b.stores }))} format={(v) => count(v)} />
               </Section>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Loading, Notice, Section, Table } from '../components/ui'
 import { api, ApiError, money, pct, count, when, type Deal } from '../api'
+import MapView from '../components/MapView'
+import { pointOf, priceColor } from '../geo'
 
 const KINDS = [
   { value: 'all', label: 'Everything' },
@@ -60,6 +62,16 @@ export default function Deals() {
       {!data && !error && <Loading what="deals" />}
       {data && (
         <Section title={`${count(data.count)} bargains`}>
+          <MapView
+            label="Where the bargains are"
+            dots={data.deals.slice(0, 300).flatMap((d) => {
+              const p = pointOf(d as unknown as Record<string, unknown>)
+              return p
+                ? [{ lat: p.lat, lon: p.lon, radius: 2.6, color: priceColor(1 - Math.min(1, d.off / 60)), title: `${d.banner} · ${d.store_name}: ${money(d.price)} (${pct(-d.off)})` }]
+                : []
+            })}
+            legend={<span className="small">Greener = deeper discount (greyest at about 0% off the typical price)</span>}
+          />
           {data.deals.length === 0 ? (
             <p className="muted">No bargains at this level right now.</p>
           ) : (

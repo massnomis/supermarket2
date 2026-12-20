@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Bars, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
+import MapView from '../components/MapView'
+import { pointOf, priceColor } from '../geo'
 import { api, ApiError, count, money, pct, type Product as ProductData } from '../api'
 
 export default function Product() {
@@ -112,6 +114,10 @@ export default function Product() {
         </Table>
       </Section>
 
+      <Section title="Map of prices" note="Each dot is a store, green cheapest to red dearest.">
+        <ProductMap stores={data.stores} />
+      </Section>
+
       <Section title="Towns with the most stores" note="How many of this product's stores each town has.">
         <Bars rows={towns} format={(v) => count(v)} />
       </Section>
@@ -170,5 +176,29 @@ export default function Product() {
         {data.stores.length > 500 && <p className="muted small">Showing the cheapest 500 of {count(data.stores.length)} stores.</p>}
       </Section>
     </article>
+  )
+}
+
+function ProductMap({ stores }: { stores: ProductData['stores'] }) {
+  const priced = stores.filter((s) => pointOf(s as unknown as Record<string, unknown>))
+  const lo = Math.min(...priced.map((s) => s.price))
+  const hi = Math.max(...priced.map((s) => s.price))
+  const span = hi - lo || 1
+  const dots = priced.map((s) => {
+    const p = pointOf(s as unknown as Record<string, unknown>)!
+    return {
+      lat: p.lat,
+      lon: p.lon,
+      radius: 2.6,
+      color: priceColor((s.price - lo) / span),
+      title: `${s.banner} · ${s.store_name} · ${money(s.price)}`,
+    }
+  })
+  return (
+    <MapView
+      label="Stores by price"
+      dots={dots}
+      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+    />
   )
 }

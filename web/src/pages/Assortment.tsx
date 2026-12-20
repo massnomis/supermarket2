@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, pct } from '../api'
+import MapView from '../components/MapView'
+import { pointOf } from '../geo'
 
 type Data = Awaited<ReturnType<typeof api.assortment>>
 
@@ -108,6 +110,17 @@ export default function Assortment() {
         </Table>
       </Section>
 
+      <Section title="On the map" note="Each dot is a store, coloured by its tier: green discount, grey mid-priced, red premium.">
+        <MapView
+          label="Stores by price tier"
+          dots={data.map.flatMap((s) => {
+            const p = pointOf(s)
+            if (!p) return []
+            const color = s.tier === 'Discount' ? '#4ccb7a' : s.tier === 'Premium' ? '#e5484d' : '#8a8a8a'
+            return [{ lat: p.lat, lon: p.lon, radius: 2.2, color, title: `${String(s.banner)} · ${String(s.store_name)}: ${String(s.tier ?? '')}` }]
+          })}
+        />
+      </Section>
       <Section title="Stores" note="Each store against its own banner's average.">
         <Table label="Stores">
           <thead>

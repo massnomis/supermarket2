@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, money, pct } from '../api'
+import MapView from '../components/MapView'
+import { priceColor } from '../geo'
 
 type Data = Awaited<ReturnType<typeof api.meat>>
 
@@ -89,6 +91,17 @@ export default function Meat() {
 
           {data.towns.length > 0 && (
             <Section title="Price by town" note="Each town's average gap to the national typical price per kilo.">
+              <MapView
+                label="Towns by price per kilo"
+                dots={data.towns.map((t) => ({
+                  lat: Number(t.lat),
+                  lon: Number(t.lon),
+                  radius: 4,
+                  color: priceColor(0.5 + Number(t.vs) / 40),
+                  title: `${String(t.city_en)}: ${pct(Number(t.vs))} vs typical`,
+                }))}
+                legend={<span className="small">Green cheaper than typical, grey typical, red dearer.</span>}
+              />
               <Table label="Price by town">
                 <thead>
                   <tr>

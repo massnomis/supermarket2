@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Line, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, money, pct, type Json } from '../api'
+import MapView from '../components/MapView'
+import { pointOf, priceColor } from '../geo'
 
 type Data = Awaited<ReturnType<typeof api.season>>
 type Detail = Awaited<ReturnType<typeof api.seasonItem>>
@@ -126,6 +128,7 @@ export default function Season() {
                     points={detail.history.map((h) => ({ x: String(h.date).slice(0, 10), y: Number(h.typical) })).filter((p) => Number.isFinite(p.y))}
                     format={(v) => money(v)}
                   />
+                  <ItemMap rows={detail.map as Json[]} />
                   <h3>By brand</h3>
                   <Table label="By brand">
                     <thead>
@@ -185,5 +188,29 @@ function VarietyTable({ rows }: { rows: Json[] }) {
         ))}
       </tbody>
     </Table>
+  )
+}
+
+export function ItemMap({ rows }: { rows: Json[] }) {
+  const priced = rows.flatMap((r) => {
+    const p = pointOf(r)
+    return p ? [{ p, price: Number(r.price), r }] : []
+  })
+  if (priced.length === 0) return null
+  const lo = Math.min(...priced.map((x) => x.price))
+  const hi = Math.max(...priced.map((x) => x.price))
+  const span = hi - lo || 1
+  return (
+    <MapView
+      label="Stores by price for this item"
+      dots={priced.map((x) => ({
+        lat: x.p.lat,
+        lon: x.p.lon,
+        radius: 2.4,
+        color: priceColor((x.price - lo) / span),
+        title: `${String(x.r.banner)} · ${String(x.r.store_name)}: ${money(x.price)}`,
+      }))}
+      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+    />
   )
 }

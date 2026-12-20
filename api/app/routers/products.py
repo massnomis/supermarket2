@@ -64,7 +64,7 @@ def product(barcode: str) -> dict:
         "banners": records(banners, ["banner", "brand", "stores", "min", "median", "max", "vs_typical"]),
         "stores": records(
             stores,
-            ["store_id", "banner", "brand", "store_name", "city_en", "city_key", "price"],
+            ["store_id", "banner", "brand", "store_name", "city_en", "city_key", "price", "lat", "lon", "dot_lat", "dot_lon"],
         ),
     }
 

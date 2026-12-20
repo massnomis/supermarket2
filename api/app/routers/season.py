@@ -60,6 +60,7 @@ def season_item(key: str) -> dict:
         hist = P.history()
         brands = P.brand_matrix()
         varieties = P.varieties(key)
+        std = P.main_basis(P.standard())
     row = summ[summ["key"] == key]
     if row.empty:
         raise HTTPException(status_code=404, detail="No such produce item.")
@@ -70,4 +71,8 @@ def season_item(key: str) -> dict:
         "history": records(h, ["date", "typical", "cheapest_chain", "stores"]),
         "brands": records(b, ["brand", "price", "stores", "typical", "vs_typical"]),
         "varieties": records(varieties, ["name", "brand", "basis", "organic", "price", "low", "stores"]),
+        "map": records(
+            std[std["key"] == key].drop_duplicates("store_id"),
+            ["store_id", "banner", "store_name", "city_en", "price", "dot_lat", "dot_lon", "lat", "lon"],
+        ) if not std.empty else [],
     }

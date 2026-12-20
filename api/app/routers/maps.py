@@ -1,0 +1,58 @@
+"""Map data: town and neighbourhood outlines, store points and area counts."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+
+from ..bridge import data as D
+from ..bridge import config
+from ..errors import upstream
+from ..logic.stores import filter_stores, live_stores
+
+router = APIRouter(prefix="/api", tags=["maps"])
+
+
+@router.get("/geo/areas")
+def areas_geojson() -> FileResponse:
+    path = config.AREAS_FILE
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Area outlines are not in the data checkout.")
+    return FileResponse(path, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=86400"})
+
+
+def _point(row: Any) -> list[float] | None:
+    lat = row.get("dot_lat")
+    lon = row.get("dot_lon")
+    if lat is None or lat != lat or lon is None or lon != lon:  # NaN check
+        lat, lon = row.get("lat"), row.get("lon")
+    if lat is None or lat != lat or lon is None or lon != lon:
+        return None
+    return [round(float(lat), 5), round(float(lon), 5)]
+
+
+@router.get("/map/stores")
+def map_stores(town: str | None = None, brand: str | None = None, q: str | None = None) -> dict:
+    with upstream():
+        stores = filter_stores(live_stores(D.stores_df()), town, brand, q)
+    points = []
+    for _, row in stores.iterrows():
+        xy = _point(row)
+        if xy:
+            points.append({"id": row["store_id"], "lat": xy[0], "lon": xy[1], "banner": row["banner"], "brand": row["brand"]})
+    return {"count": len(points), "points": points}
+
+
+@router.get("/map/areas")
+def map_areas(town: str | None = None, brand: str | None = None, q: str | None = None) -> dict:
+    with upstream():
+        stores = filter_stores(live_stores(D.stores_df()), town, brand, q)
+    areas = []
+    if not stores.empty:
+        for area, n in stores.groupby("area_id").size().items():
+            if isinstance(area, str) and area:  # missing areas are NaN, not strings
+                areas.append({"area_id": area, "stores": int(n)})
+    return {"max": max((a["stores"] for a in areas), default=0), "areas": areas}

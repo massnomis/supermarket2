@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, money, pct, type Json } from '../api'
+import { ItemMap } from './Season'
 
 type Data = Awaited<ReturnType<typeof api.exotic>>
 type Detail = Awaited<ReturnType<typeof api.exoticItem>>
@@ -83,6 +84,7 @@ export default function Exotic() {
           {!detail && <Loading what="this fruit" />}
           {detail && (
             <>
+              <ItemMap rows={detail.map as Json[]} />
               <Table label="By chain">
                 <thead>
                   <tr>

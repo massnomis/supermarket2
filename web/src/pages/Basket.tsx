@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, money, type Json } from '../api'
+import MapView from '../components/MapView'
+import { pointOf, priceColor } from '../geo'
 
 type BasketLine = { kind: 'product' | 'produce'; label: string; qty: number; barcodes: number[]; key?: string }
 type Result = Awaited<ReturnType<typeof api.basket>>
@@ -191,6 +193,9 @@ function Results({ result }: { result: Result }) {
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
       )}
+      <Section title="On the map" note="Each dot is a store: green cheapest, red dearest by estimated total.">
+        <BasketMap stores={result.stores} />
+      </Section>
       <Section title="Cheapest stores" note="Estimated totals: the store's own prices for what it lists, the typical price for the rest.">
         <Table label="Cheapest stores">
           <thead>
@@ -245,5 +250,29 @@ function Results({ result }: { result: Result }) {
         </Section>
       )}
     </>
+  )
+}
+
+function BasketMap({ stores }: { stores: Json[] }) {
+  const priced = stores.flatMap((s) => {
+    const p = pointOf(s)
+    return p ? [{ p, total: Number(s.est_total), s }] : []
+  })
+  if (priced.length === 0) return <p className="muted">No store locations for this list.</p>
+  const lo = Math.min(...priced.map((x) => x.total))
+  const hi = Math.max(...priced.map((x) => x.total))
+  const span = hi - lo || 1
+  return (
+    <MapView
+      label="Stores by basket total"
+      dots={priced.map((x) => ({
+        lat: x.p.lat,
+        lon: x.p.lon,
+        radius: 2.8,
+        color: priceColor((x.total - lo) / span),
+        title: `${String(x.s.banner)} · ${String(x.s.store_name)}: ${money(x.total)}`,
+      }))}
+      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+    />
   )
 }

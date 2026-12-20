@@ -60,4 +60,8 @@ def exotic_item(key: str) -> dict:
         "key": key,
         "chains": records(chains, ["brand", "stores", "min", "median", "max", "store", "banner", "city", "vs"]),
         "stores": records(stores.head(300), ["store_id", "banner", "store_name", "city_en", "price"]) if stores is not None else [],
+        "map": records(
+            std.drop_duplicates("store_id"),
+            ["store_id", "banner", "store_name", "city_en", "price", "dot_lat", "dot_lon", "lat", "lon"],
+        ) if not std.empty else [],
     }

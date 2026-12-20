@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Query
 
 from ..bridge import catalog as C
+from ..bridge import data as D
 from ..errors import upstream
 from ..frames import records
 from ..logic.deals import bargains
@@ -23,6 +24,8 @@ def deals(
         df = bargains(min_off)
         banners = C.banner_deals(min_off)
         promos = C.promo_deals()
+    coords = D.stores_df()[["store_id", "lat", "lon", "dot_lat", "dot_lon"]].drop_duplicates("store_id")
+    df = df.merge(coords, on="store_id", how="left")
     if kind != "all":
         df = df[df["kind"] == kind]
     if category:
@@ -31,7 +34,8 @@ def deals(
         "count": int(len(df)),
         "min_off": min_off,
         "deals": records(df.head(limit), ["barcode", "name", "name_en", "category", "price", "typical", "off",
-                                          "save", "banner", "store_name", "city_en", "city", "unit", "kind", "updated"]),
+                                          "save", "banner", "store_name", "city_en", "city", "unit", "kind", "updated",
+                                          "store_id", "dot_lat", "dot_lon", "lat", "lon"]),
         "banner_deals": records(banners.head(200)),
         "promos": records(promos.head(200)),
     }

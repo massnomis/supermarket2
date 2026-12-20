@@ -1,0 +1,96 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { featurePath, loadAreas, project, viewFor, type Geo } from '../geo'
+
+export type Dot = {
+  lat: number
+  lon: number
+  color?: string
+  radius?: number
+  title?: string
+  href?: string
+}
+
+type Props = {
+  label: string
+  dots?: Dot[]
+  // Area outlines (town and neighbourhood shapes), each with an optional fill and tooltip.
+  outlines?: boolean
+  fills?: Record<string, string>
+  // Extra text per area (for example a store count), shown after the area's name.
+  areaNote?: Record<string, string>
+  legend?: ReactNode
+  height?: number
+}
+
+// An SVG map: outlines and points only. Dots and outlines have hover titles; the list on the
+// page beside the map carries the same numbers for keyboard and screen reader users.
+export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420 }: Props) {
+  const [geo, setGeo] = useState<Geo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!outlines) return
+    let live = true
+    loadAreas()
+      .then((g) => live && setGeo(g))
+      .catch((e: Error) => live && setError(e.message))
+    return () => {
+      live = false
+    }
+  }, [outlines])
+
+  const view = viewFor(dots)
+  // Sizes are given in screen pixels and converted to map units (about 560 px across).
+  const u = view.w / 560
+  const shown = dots.length
+  return (
+    <figure className="map" role="group" aria-label={label}>
+      <svg
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        style={{ height }}
+        role="img"
+        aria-label={`${label}. ${shown} point${shown === 1 ? '' : 's'}.`}
+      >
+        {geo &&
+          geo.features.map((f) => (
+            <path
+              key={f.properties.area_id}
+              d={featurePath(f.geometry)}
+              fill={fills?.[f.properties.area_id] ?? '#1b1b1b'}
+              stroke="#3a3a3a"
+              strokeWidth={0.8 * u}
+              fillRule="evenodd"
+            >
+              <title>
+                {(f.properties.name_en || f.properties.name_he || '') +
+                  (areaNote?.[f.properties.area_id] ? ` · ${areaNote[f.properties.area_id]}` : '')}
+              </title>
+            </path>
+          ))}
+        {dots.map((d, i) => {
+          const [x, y] = project(d.lon, d.lat)
+          const r = (d.radius ?? 3) * u
+          const circle = (
+            <circle cx={x} cy={y} r={r} fill={d.color ?? '#4ccb7a'} stroke="#0b0b0b" strokeWidth={0.4 * u}>
+              {d.title && <title>{d.title}</title>}
+            </circle>
+          )
+          return d.href ? (
+            <a key={i} href={d.href}>
+              {circle}
+            </a>
+          ) : (
+            <g key={i}>{circle}</g>
+          )
+        })}
+      </svg>
+      <figcaption className="map-foot">
+        {error && <span className="bad-text">Area outlines are unavailable ({error}). Points are still shown.</span>}
+        {!error && outlines && !geo && <span className="muted">Loading outlines…</span>}
+        {legend}
+        <span className="muted small"> Outlines and points only, with no street map. Hover for details.</span>
+      </figcaption>
+    </figure>
+  )
+}

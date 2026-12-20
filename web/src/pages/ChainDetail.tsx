@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Bars, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, pct, when } from '../api'
+import StoreMap from '../components/StoreMap'
 
 type Brand = Awaited<ReturnType<typeof api.brand>>
 
@@ -95,6 +96,9 @@ export default function ChainDetail() {
         </Table>
       </Section>
 
+      <Section title="On the map" note="Towns are shaded by how many of this chain's stores they have.">
+        <StoreMap label={`${data.brand} stores`} filters={{ brand: data.brand }} areas />
+      </Section>
       <Section title="Where it operates" note="Towns and councils with its stores.">
         <Bars
           rows={towns.slice(0, 15).map((t) => ({ label: t.area, value: t.stores }))}

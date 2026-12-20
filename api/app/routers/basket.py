@@ -51,6 +51,9 @@ def basket(req: BasketRequest) -> dict:
         banners = D.banner_baskets(res.stores, res.typical_total)
         pairs = D.best_store_pairs(res, res.stores)
     stores = res.stores.sort_values("est_total") if not res.stores.empty else res.stores
+    if not stores.empty:
+        coords = D.stores_df()[["store_id", "lat", "lon", "dot_lat", "dot_lon"]].drop_duplicates("store_id")
+        stores = stores.merge(coords, on="store_id", how="left")
     return {
         "items": records(res.items),
         "typical_total": round(float(res.typical_total), 2),

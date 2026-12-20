@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import SearchBox from '../components/SearchBox'
 import { Loading, Notice, Stat, Stats } from '../components/ui'
 import { api, count, type Overview as OverviewData } from '../api'
+import StoreMap from '../components/StoreMap'
 
 const examples = [
   { label: 'Cottage cheese', q: 'קוטג' },
@@ -53,6 +54,11 @@ export default function Overview() {
           />
         </Stats>
       )}
+      <section className="section">
+        <h2>Where the stores are</h2>
+        <p className="muted small">Every store that publishes its prices, one dot each.</p>
+        <StoreMap label="All stores that publish prices" height={480} />
+      </section>
       <p className="muted small">
         Browse by <Link to="/chains">chain</Link>, the <Link to="/index">staples index</Link>, or today's{' '}
         <Link to="/deals">deals</Link>.

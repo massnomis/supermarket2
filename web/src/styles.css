@@ -128,3 +128,8 @@ button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
 input.qty { width: 80px; }
 
 .chart-block { margin-bottom: 18px; }
+
+.map { margin: 12px 0 0; }
+.map svg { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: block; }
+.map-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+.legend-bar { display: inline-block; width: 120px; height: 10px; border-radius: 5px; vertical-align: middle; }
