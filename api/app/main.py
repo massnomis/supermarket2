@@ -10,12 +10,15 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .bridge import data  # noqa: F401  (loads the data layer; fails fast if misconfigured)
 from .routers import assortment, basket, chains, deals, exotic, history, index, maps, meat, overview, pipeline, products, season, wholesale
 
 app = FastAPI(title="supermarket2 API", version="0.2.0")
+# Compress JSON and the map outlines (about 0.5 MB raw) for clients that accept gzip.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],

@@ -8,11 +8,14 @@ from pydantic import BaseModel, Field
 from ..bridge import data as D
 from ..bridge import produce as P
 from ..errors import upstream
+from ..cache import MISS, TTLCache, key_for
 from ..frames import records
 from ..logic import hoods, towns
 
 router = APIRouter(prefix="/api", tags=["basket"])
 MAX_ITEMS = 60
+# Basket answers are priced from the data layer; the same list is served from here for ten minutes.
+CACHE = TTLCache(maxsize=256, ttl=600.0)
 DIRECTORY_COLUMNS = ["store_id", "lat", "lon", "dot_lat", "dot_lon", "area_id", "city_en"]
 AREA_COLUMNS = ["store_id", "banner", "store_name", "city_en", "est_total", "carried", "missing", "area_id", "lat", "lon", "dot_lat", "dot_lon"]
 
@@ -44,6 +47,16 @@ def _with_directory(stores):
 
 @router.post("/basket")
 def basket(req: BasketRequest) -> dict:
+    key = key_for(req.model_dump())
+    cached = CACHE.get(key)
+    if cached is not MISS:
+        return cached
+    result = _price_basket(req)
+    CACHE.set(key, result)
+    return result
+
+
+def _price_basket(req: BasketRequest) -> dict:
     products = [i for i in req.items if i.kind == "product"]
     for item in products:
         if not item.barcodes:
