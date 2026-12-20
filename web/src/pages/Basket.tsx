@@ -25,6 +25,7 @@ export default function Basket() {
   const [found, setFound] = useState<{ barcode: string; name: string }[]>([])
   const [produce, setProduce] = useState<{ key: string; item: string }[]>([])
   const [result, setResult] = useState<Result | null>(null)
+  const [area, setArea] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,12 +66,16 @@ export default function Basket() {
     setLines((cur) => cur.filter((_, j) => j !== i))
   }
 
-  const compare = () => {
+  // Prices the basket at every store. With an area, the result also lists that town's stores.
+  const compare = (pick: string | null = area, pickHood: number | null = null) => {
     setBusy(true)
     setError(null)
     api
-      .basket(lines)
-      .then(setResult)
+      .basket(lines, pick, pickHood)
+      .then((r) => {
+        setResult(r)
+        setArea(r.area)
+      })
       .catch((e: ApiError) => setError(e.message))
       .finally(() => setBusy(false))
   }
@@ -168,7 +173,7 @@ export default function Basket() {
           </Table>
         )}
         <div className="controls">
-          <button type="button" className="primary" disabled={lines.length === 0 || busy} onClick={compare}>
+          <button type="button" className="primary" disabled={lines.length === 0 || busy} onClick={() => compare()}>
             {busy ? 'Comparing…' : 'Compare at every store'}
           </button>
         </div>
@@ -176,13 +181,38 @@ export default function Basket() {
 
       {error && <Notice tone="error">Couldn't compare the basket: {error}</Notice>}
       {busy && <Loading what="prices for every store" />}
-      {result && <Results result={result} />}
+      {result && (
+        <Results
+          result={result}
+          onPickArea={(id) => compare(id, null)}
+          onPickHood={(h) => compare(area, h)}
+          onPickHoodOf={(a, h) => compare(a, h)}
+        />
+      )}
     </>
   )
 }
 
-function Results({ result }: { result: Result }) {
+function Results({
+  result,
+  onPickArea,
+  onPickHood,
+  onPickHoodOf,
+}: {
+  result: Result
+  onPickArea: (area: string | null) => void
+  onPickHood: (hood: number | null) => void
+  onPickHoodOf: (area: string, hood: number) => void
+}) {
+  const chosen = result.area ? result.areas.find((a) => String(a.area_id) === result.area) : undefined
+  const chosenName = chosen ? String(chosen.city_en || chosen.city || result.area) : ''
   const best = result.stores[0] as Json | undefined
+  const hoodRow = result.hood !== null ? result.hoods.find((h) => Number(h.hood) === result.hood) : undefined
+  const hoodName = hoodRow ? String(hoodRow.hood_name || '') : ''
+  const listed = result.hood !== null ? result.hood_stores : result.area_stores
+  const listTitle =
+    result.hood !== null ? `Stores in ${hoodName || 'this neighbourhood'}, ${chosenName}` : `Stores in ${chosenName}`
+  const hoodView = result.area !== null && result.hoods.length > 0
   return (
     <>
       <Stats>
@@ -193,9 +223,95 @@ function Results({ result }: { result: Result }) {
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
       )}
-      <Section title="On the map" note="Each dot is a store: green cheapest, red dearest by estimated total.">
-        <BasketMap stores={result.stores} />
+      <Section title="On the map" note={hoodView ? 'Neighbourhoods of the chosen town. Click one to list its stores.' : 'Each dot is a store: green cheapest, red dearest by estimated total.'}>
+        <div className="controls">
+          <label>
+            Town
+            <select value={result.area ?? ''} onChange={(e) => onPickArea(e.target.value || null)}>
+              <option value="">All of Israel</option>
+              {result.areas.map((a) => (
+                <option key={String(a.area_id)} value={String(a.area_id)} dir="auto">
+                  {String(a.city_en || a.city || a.area_id)} · {money(Number(a.est_total))}
+                </option>
+              ))}
+            </select>
+          </label>
+          {hoodView && (
+            <label>
+              Neighbourhood
+              <select value={result.hood ?? ''} onChange={(e) => onPickHood(e.target.value === '' ? null : Number(e.target.value))}>
+                <option value="">Whole town</option>
+                {result.hoods.map((h) => (
+                  <option key={String(h.hood)} value={String(h.hood)} dir="auto">
+                    {String(h.hood_name || h.hood)} · {money(Number(h.est_total))}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {hoodView ? (
+          <BasketMap
+            points={result.hood !== null ? result.hood_stores : result.area_stores}
+            areas={result.hoods.map((h) => ({ ...h, area_id: `h:${String(h.hood)}` }))}
+            selected={result.hood !== null ? `h:${result.hood}` : null}
+            outlineUrl="/api/geo/hoods"
+            focusAreas={result.hoods.map((h) => `h:${String(h.hood)}`)}
+            quiet
+            onPick={(id) => onPickHood(id === null ? null : Number(id.slice(2)))}
+          />
+        ) : (
+          <BasketMap
+            points={result.area ? result.area_stores : result.stores}
+            areas={result.areas}
+            selected={result.area}
+            onPick={onPickArea}
+          />
+        )}
       </Section>
+      {!result.area && result.all_hoods.length > 0 && (
+        <Section title="Neighbourhoods in Israel" note="Each neighbourhood with compared stores is shaded by its cheapest basket. Click one to see its stores.">
+          <BasketMap
+            points={[]}
+            areas={result.all_hoods.map((h) => ({ ...h, area_id: `h:${String(h.hood)}` }))}
+            selected={null}
+            outlineUrl="/api/geo/hoods"
+            quiet
+            onPick={(id) => {
+              const row = id === null ? undefined : result.all_hoods.find((h) => `h:${String(h.hood)}` === id)
+              if (row) onPickHoodOf(String(row.area_id), Number(row.hood))
+            }}
+          />
+        </Section>
+      )}
+      {result.area && (
+        <Section title={listTitle} note="The same estimated totals, for this place only, cheapest first.">
+          {listed.length === 0 ? (
+            <p className="muted">No compared store here carries the basket.</p>
+          ) : (
+            <Table label={listTitle}>
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Banner</th>
+                  <th scope="col" className="num">Estimated total</th>
+                  <th scope="col" className="num">Items listed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {listed.map((s, i) => (
+                  <tr key={`${String(s.store_id)}-area-${i}`}>
+                    <th scope="row" dir="auto">{String(s.store_name)}</th>
+                    <td dir="auto">{String(s.banner)}</td>
+                    <td className="num">{money(Number(s.est_total))}</td>
+                    <td className="num">{count(Number(s.carried))} of {count(result.items.length)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Section>
+      )}
       <Section title="Cheapest stores" note="Estimated totals: the store's own prices for what it lists, the typical price for the rest.">
         <Table label="Cheapest stores">
           <thead>
@@ -253,26 +369,68 @@ function Results({ result }: { result: Result }) {
   )
 }
 
-function BasketMap({ stores }: { stores: Json[] }) {
-  const priced = stores.flatMap((s) => {
+// Towns (or, once a town is chosen, its neighbourhoods) shaded by the cheapest basket there.
+// Clicking one picks it; clicking the picked one again goes back up a level.
+function BasketMap({
+  points,
+  areas,
+  selected,
+  outlineUrl,
+  focusAreas,
+  quiet,
+  onPick,
+}: {
+  points: Json[]
+  areas: Json[]
+  selected: string | null
+  outlineUrl?: string
+  focusAreas?: string[]
+  quiet?: boolean
+  onPick: (id: string | null) => void
+}) {
+  const priced = points.flatMap((s) => {
     const p = pointOf(s)
     return p ? [{ p, total: Number(s.est_total), s }] : []
   })
-  if (priced.length === 0) return <p className="muted">No store locations for this list.</p>
-  const lo = Math.min(...priced.map((x) => x.total))
-  const hi = Math.max(...priced.map((x) => x.total))
+  const totals = areas.map((a) => Number(a.est_total))
+  if (priced.length === 0 && areas.length === 0) return <p className="muted">No store locations for this list.</p>
+  const lo = totals.length ? Math.min(...totals) : 0
+  const hi = totals.length ? Math.max(...totals) : 0
   const span = hi - lo || 1
+  const fills: Record<string, string> = {}
+  const notes: Record<string, string> = {}
+  for (const a of areas) {
+    const id = String(a.area_id)
+    fills[id] = priceColor((Number(a.est_total) - lo) / span)
+    const name = a.hood_name ? `${String(a.hood_name)} · ` : ''
+    notes[id] = `${name}${money(Number(a.est_total))} at ${String(a.banner)} · ${count(Number(a.stores))} stores`
+  }
+  const dotPrices = priced.map((x) => x.total)
+  const dlo = dotPrices.length ? Math.min(...dotPrices) : 0
+  const dspan = (dotPrices.length ? Math.max(...dotPrices) : 0) - dlo || 1
   return (
     <MapView
-      label="Stores by basket total"
+      label="Cheapest basket by place"
+      outlines
+      outlineUrl={outlineUrl}
+      focusAreas={focusAreas}
+      quiet={quiet}
+      fills={fills}
+      areaNote={notes}
+      selectedArea={selected}
+      onAreaClick={(id) => onPick(id === selected ? null : id)}
       dots={priced.map((x) => ({
         lat: x.p.lat,
         lon: x.p.lon,
         radius: 2.8,
-        color: priceColor((x.total - lo) / span),
+        color: priceColor((x.total - dlo) / dspan),
         title: `${String(x.s.banner)} · ${String(x.s.store_name)}: ${money(x.total)}`,
       }))}
-      legend={<span className="small">{money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}</span>}
+      legend={
+        <span className="small">
+          {money(lo)} <span className="legend-bar" style={{ background: 'linear-gradient(90deg, #4ccb7a, #6b6b6b, #e5484d)' }} /> {money(hi)}. Click a place to see its stores.
+        </span>
+      }
     />
   )
 }

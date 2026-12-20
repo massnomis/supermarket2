@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from ..bridge import data as D
 from ..bridge import config
 from ..errors import upstream
+from ..logic import hoods
 from ..logic.stores import filter_stores, live_stores
 
 router = APIRouter(prefix="/api", tags=["maps"])
@@ -56,3 +57,12 @@ def map_areas(town: str | None = None, brand: str | None = None, q: str | None =
             if isinstance(area, str) and area:  # missing areas are NaN, not strings
                 areas.append({"area_id": area, "stores": int(n)})
     return {"max": max((a["stores"] for a in areas), default=0), "areas": areas}
+
+
+@router.get("/geo/hoods")
+def hoods_geojson() -> dict:
+    """Neighbourhood outlines of the stores that have one, for the map of a chosen town."""
+    doc = hoods.hood_outlines()
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Neighbourhood outlines are not in the data cache.")
+    return doc

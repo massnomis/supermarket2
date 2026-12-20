@@ -134,3 +134,5 @@ input.qty { width: 80px; }
 .map-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--ink-2); margin-top: 6px; }
 .legend-bar { display: inline-block; width: 120px; height: 10px; border-radius: 5px; vertical-align: middle; }
 .map-tiles image { filter: brightness(0.55) saturate(0.7); }
+
+.map-area.picks { cursor: pointer; }
