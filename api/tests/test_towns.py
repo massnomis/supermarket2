@@ -60,3 +60,9 @@ def test_hood_stores_lists_one_neighbourhood_cheapest_first():
 def test_hood_helpers_handle_missing_hood_column():
     assert towns.hood_summary(_stores(), "1", {}).empty
     assert towns.hood_stores(_stores(), "1", 7).empty
+
+
+def test_hood_summary_for_the_whole_country_when_no_area_is_given():
+    out = towns.hood_summary(_hood_stores(), None, {7: {"name": "Old Town"}, 9: {"name": "New"}})
+    assert sorted(out["hood"]) == [7, 9]
+    assert set(out.columns) >= {"hood", "area_id", "est_total", "stores", "hood_name"}

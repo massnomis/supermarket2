@@ -34,18 +34,21 @@ def area_stores(stores: pd.DataFrame, area_id: str, limit: int = 200) -> pd.Data
     return picked.sort_values(["est_total", "carried"], ascending=[True, False]).head(limit)
 
 
-def hood_summary(stores: pd.DataFrame, area_id: str, names: dict[int, dict]) -> pd.DataFrame:
-    """One row per neighbourhood of an area that has compared stores: its name, its number of
-    stores and its cheapest store's estimated total. Needs a `hood` column."""
+def hood_summary(stores: pd.DataFrame, area_id: str | None, names: dict[int, dict]) -> pd.DataFrame:
+    """One row per neighbourhood that has compared stores (of one area, or of the whole country when
+    area_id is None): its name, its number of stores and its cheapest store's estimated total.
+    Needs a `hood` column."""
     if stores.empty or "hood" not in stores.columns:
         return stores.iloc[0:0]
     usable = usable_areas(stores)
-    usable = usable[(usable["area_id"] == area_id) & usable["hood"].notna()]
+    usable = usable[usable["hood"].notna()]
+    if area_id is not None:
+        usable = usable[usable["area_id"] == area_id]
     if usable.empty:
         return usable
     counts = usable.groupby("hood").size().rename("stores")
     best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates("hood")
-    cols = [c for c in ("hood", "banner", "store_name", "city_en", "est_total", "carried") if c in best]
+    cols = [c for c in ("hood", "area_id", "banner", "store_name", "city_en", "est_total", "carried") if c in best]
     out = best[cols].merge(counts, left_on="hood", right_index=True)
     out["hood"] = out["hood"].astype(int)
     out["hood_name"] = out["hood"].map(lambda h: names.get(int(h), {}).get("name", ""))

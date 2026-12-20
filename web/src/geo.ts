@@ -65,8 +65,9 @@ export function viewFor(points: { lat: number; lon: number }[]): { x: number; y:
     const maxX = Math.max(...xs.map((p) => p[0]))
     const minY = Math.min(...xs.map((p) => p[1]))
     const maxY = Math.max(...xs.map((p) => p[1]))
-    const padX = Math.max(12, (maxX - minX) * 0.08)
-    const padY = Math.max(12, (maxY - minY) * 0.08)
+    // Units are 1000 across the world, so 1.2 is about half a degree: enough margin, not a country.
+    const padX = Math.max(1.2, (maxX - minX) * 0.08)
+    const padY = Math.max(1.2, (maxY - minY) * 0.08)
     box = { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY }
   }
   return { x: box.minX, y: box.minY, w: box.maxX - box.minX, h: box.maxY - box.minY }
@@ -142,4 +143,28 @@ export function osmTiles(view: { x: number; y: number; w: number; h: number }): 
     }
     z -= 1
   }
+}
+
+// The bounding box (in projected units) of the outlines whose area_id is in `ids`, or null.
+export function boundsOf(geo: Geo, ids: string[]): { minX: number; maxX: number; minY: number; maxY: number } | null {
+  const want = new Set(ids)
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  const takeRing = (ring: Ring) => {
+    for (const [lon, lat] of ring) {
+      const [x, y] = project(lon, lat)
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  for (const f of geo.features) {
+    if (!want.has(f.properties.area_id)) continue
+    if (f.geometry.type === 'Polygon') f.geometry.coordinates.forEach(takeRing)
+    else f.geometry.coordinates.forEach((poly) => poly.forEach(takeRing))
+  }
+  return Number.isFinite(minX) ? { minX, maxX, minY, maxY } : null
 }

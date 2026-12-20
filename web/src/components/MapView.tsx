@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { featurePath, loadOutlines, osmTiles, project, viewFor, type Geo } from '../geo'
+import { boundsOf, featurePath, loadOutlines, osmTiles, project, viewFor, type Geo } from '../geo'
 
 export type Dot = {
   lat: number
@@ -27,11 +27,15 @@ type Props = {
   selectedArea?: string | null
   // Where the outlines come from (default: the town shapes).
   outlineUrl?: string
+  // Frame the map on these outlines (when they are loaded), instead of on the dots.
+  focusAreas?: string[]
+  // Outlines without a fill are drawn as faint lines, not as dark shapes.
+  quiet?: boolean
 }
 
 // An SVG map: outlines and points only. Dots and outlines have hover titles; the list on the
 // page beside the map carries the same numbers for keyboard and screen reader users.
-export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea, outlineUrl = '/api/geo/areas' }: Props) {
+export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea, outlineUrl = '/api/geo/areas', focusAreas, quiet = false }: Props) {
   const [geo, setGeo] = useState<Geo | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,7 +50,7 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
     }
   }, [outlines, outlineUrl])
 
-  const view = viewFor(dots)
+  const view = focusView(geo, focusAreas, dots)
   // Sizes are given in screen pixels and converted to map units (about 560 px across).
   const u = view.w / 560
   const tileList = tiles ? osmTiles(view) : []
@@ -72,9 +76,9 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
             <path
               key={f.properties.area_id}
               d={featurePath(f.geometry)}
-              fill={fills?.[f.properties.area_id] ?? (tiles ? 'rgb(20, 20, 20)' : '#1b1b1b')}
+              fill={fills?.[f.properties.area_id] ?? (quiet ? 'none' : tiles ? 'rgb(20, 20, 20)' : '#1b1b1b')}
               fillOpacity={tiles ? 0.55 : 1}
-              stroke={f.properties.area_id === selectedArea ? '#ffffff' : '#3a3a3a'}
+              stroke={f.properties.area_id === selectedArea ? '#ffffff' : quiet ? '#6a6a6a' : '#3a3a3a'}
               strokeWidth={(f.properties.area_id === selectedArea ? 2.4 : 0.8) * u}
               fillRule="evenodd"
               className={onAreaClick ? 'map-area picks' : 'map-area'}
@@ -117,3 +121,13 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
     </figure>
   )
 }
+
+// The view: the focused outlines when they are loaded, otherwise the dots (or all of Israel).
+function focusView(geo: Geo | null, focus: string[] | undefined, dots: { lat: number; lon: number }[]) {
+  const box = geo && focus && focus.length > 0 ? boundsOf(geo, focus) : null
+  if (!box) return viewFor(dots)
+  const padX = Math.max(1.2, (box.maxX - box.minX) * 0.08)
+  const padY = Math.max(1.2, (box.maxY - box.minY) * 0.08)
+  return { x: box.minX - padX, y: box.minY - padY, w: box.maxX - box.minX + 2 * padX, h: box.maxY - box.minY + 2 * padY }
+}
+

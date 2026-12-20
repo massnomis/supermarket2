@@ -295,6 +295,7 @@ export const api = {
         area: string | null
         area_stores: Json[]
         hoods: Json[]
+        all_hoods: Json[]
         hood: number | null
         hood_stores: Json[]
       }>

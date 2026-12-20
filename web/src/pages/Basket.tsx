@@ -181,7 +181,14 @@ export default function Basket() {
 
       {error && <Notice tone="error">Couldn't compare the basket: {error}</Notice>}
       {busy && <Loading what="prices for every store" />}
-      {result && <Results result={result} onPickArea={(id) => compare(id, null)} onPickHood={(h) => compare(area, h)} />}
+      {result && (
+        <Results
+          result={result}
+          onPickArea={(id) => compare(id, null)}
+          onPickHood={(h) => compare(area, h)}
+          onPickHoodOf={(a, h) => compare(a, h)}
+        />
+      )}
     </>
   )
 }
@@ -190,10 +197,12 @@ function Results({
   result,
   onPickArea,
   onPickHood,
+  onPickHoodOf,
 }: {
   result: Result
   onPickArea: (area: string | null) => void
   onPickHood: (hood: number | null) => void
+  onPickHoodOf: (area: string, hood: number) => void
 }) {
   const chosen = result.area ? result.areas.find((a) => String(a.area_id) === result.area) : undefined
   const chosenName = chosen ? String(chosen.city_en || chosen.city || result.area) : ''
@@ -247,6 +256,8 @@ function Results({
             areas={result.hoods.map((h) => ({ ...h, area_id: `h:${String(h.hood)}` }))}
             selected={result.hood !== null ? `h:${result.hood}` : null}
             outlineUrl="/api/geo/hoods"
+            focusAreas={result.hoods.map((h) => `h:${String(h.hood)}`)}
+            quiet
             onPick={(id) => onPickHood(id === null ? null : Number(id.slice(2)))}
           />
         ) : (
@@ -258,6 +269,21 @@ function Results({
           />
         )}
       </Section>
+      {!result.area && result.all_hoods.length > 0 && (
+        <Section title="Neighbourhoods in Israel" note="Each neighbourhood with compared stores is shaded by its cheapest basket. Click one to see its stores.">
+          <BasketMap
+            points={[]}
+            areas={result.all_hoods.map((h) => ({ ...h, area_id: `h:${String(h.hood)}` }))}
+            selected={null}
+            outlineUrl="/api/geo/hoods"
+            quiet
+            onPick={(id) => {
+              const row = id === null ? undefined : result.all_hoods.find((h) => `h:${String(h.hood)}` === id)
+              if (row) onPickHoodOf(String(row.area_id), Number(row.hood))
+            }}
+          />
+        </Section>
+      )}
       {result.area && (
         <Section title={listTitle} note="The same estimated totals, for this place only, cheapest first.">
           {listed.length === 0 ? (
@@ -350,12 +376,16 @@ function BasketMap({
   areas,
   selected,
   outlineUrl,
+  focusAreas,
+  quiet,
   onPick,
 }: {
   points: Json[]
   areas: Json[]
   selected: string | null
   outlineUrl?: string
+  focusAreas?: string[]
+  quiet?: boolean
   onPick: (id: string | null) => void
 }) {
   const priced = points.flatMap((s) => {
@@ -383,6 +413,8 @@ function BasketMap({
       label="Cheapest basket by place"
       outlines
       outlineUrl={outlineUrl}
+      focusAreas={focusAreas}
+      quiet={quiet}
       fills={fills}
       areaNote={notes}
       selectedArea={selected}

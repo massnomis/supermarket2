@@ -89,6 +89,7 @@ def _price_basket(req: BasketRequest) -> dict:
     picked = towns.area_stores(stores, req.area) if req.area else stores.iloc[0:0]
     names = hoods.hood_names()
     hood_rows = towns.hood_summary(stores, req.area, names) if req.area else stores.iloc[0:0]
+    country_hoods = towns.hood_summary(stores, None, names)
     in_hood = towns.hood_stores(stores, req.area, req.hood) if req.area and req.hood is not None else stores.iloc[0:0]
     return {
         "items": records(res.items),
@@ -101,6 +102,7 @@ def _price_basket(req: BasketRequest) -> dict:
         "area": req.area,
         "area_stores": records(picked, AREA_COLUMNS),
         "hoods": records(hood_rows),
+        "all_hoods": records(country_hoods),
         "hood": req.hood,
         "hood_stores": records(in_hood, AREA_COLUMNS),
     }
