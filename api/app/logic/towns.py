@@ -47,6 +47,7 @@ def hood_summary(stores: pd.DataFrame, area_id: str, names: dict[int, dict]) -> 
     best = usable.sort_values(["est_total", "carried"], ascending=[True, False]).drop_duplicates("hood")
     cols = [c for c in ("hood", "banner", "store_name", "city_en", "est_total", "carried") if c in best]
     out = best[cols].merge(counts, left_on="hood", right_index=True)
+    out["hood"] = out["hood"].astype(int)
     out["hood_name"] = out["hood"].map(lambda h: names.get(int(h), {}).get("name", ""))
     return out.sort_values("est_total").reset_index(drop=True)
 
