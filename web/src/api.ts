@@ -131,6 +131,8 @@ export type StoreRow = {
   location_how: string
 }
 
+export type WholesaleItem = { product_id: number; item: string; variety: string; grade: string; basis: string; price: number; change: number; vs_year: number; name: string; key: string; category: string }
+
 export const api = {
   overview: () => getJson<Overview>('/api/overview'),
   search: (q: string) =>
@@ -177,6 +179,53 @@ export const api = {
       truncated: boolean
     }>(`/api/stores?${qs.toString()}`)
   },
+  meat: (aisle: string) =>
+    getJson<{
+      aisle: string
+      aisles: { key: string; label: string }[]
+      products_count: number
+      min_products?: number
+      banners: Json[]
+      products: Json[]
+      towns: Json[]
+    }>(`/api/meat?aisle=${encodeURIComponent(aisle)}`),
+  assortment: () =>
+    getJson<
+      | { ready: false; message: string }
+      | {
+          ready: true
+          items_compared: number | null
+          banners_profiled: number
+          stores_profiled: number
+          min_profile_stores: number
+          tiers: Record<string, number>
+          tier_rules: { discount_at: number; premium_at: number }
+          has_store_prices: boolean
+          differences: string[]
+          banners: (Json & { banner: string; ranked: boolean })[]
+          aisles: string[]
+          grid: { banner: string; cells: Record<string, number | null> }[]
+          stores: Json[]
+        }
+    >('/api/assortment'),
+  wholesale: () =>
+    getJson<
+      | { ready: false; message: string }
+      | {
+          ready: true
+          survey_date: string | null
+          items: number
+          up: number
+          down: number
+          latest: WholesaleItem[]
+          movers_up: WholesaleItem[]
+          movers_down: WholesaleItem[]
+          index: { date: string; index: number; products: number }[]
+          markup: Json[]
+        }
+    >('/api/wholesale'),
+  wholesaleHistory: (productId: number) =>
+    getJson<{ points: Json[] }>(`/api/wholesale/${productId}/history?period=monthly`),
   pipeline: () =>
     getJson<{
       status: string

@@ -31,6 +31,7 @@ LAZY = {
     "config",
     "data",
     "exotic",
+    "meat_cheese",
     "over_prices",
     "osm_client",
     "produce",

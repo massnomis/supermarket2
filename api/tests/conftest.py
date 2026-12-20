@@ -11,7 +11,8 @@ STUB = Path(tempfile.mkdtemp(prefix="supermarkets-stub-"))
 (STUB / "config.py").write_text("LIVE_FEED_DAYS = 7\n")
 (STUB / "categories.py").write_text("")
 (STUB / "catalog.py").write_text("")
-(STUB / "store_locations.py").write_text("")
+for name in ("store_locations", "assortment", "meat_cheese", "produce", "wholesale", "exotic"):
+    (STUB / f"{name}.py").write_text("")
 (STUB / "osm_client.py").write_text(
     "class OSMError(RuntimeError):\n"
     "    def __init__(self, msg='', status=None, path=None):\n"

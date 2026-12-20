@@ -72,3 +72,38 @@ export function Table({ children, label }: { children: ReactNode; label: string 
     </div>
   )
 }
+
+// A small line chart in SVG. Points are [label, value]; labels are shown at the ends.
+export function Line({
+  points,
+  label,
+  format,
+}: {
+  points: { x: string; y: number }[]
+  label: string
+  format: (v: number) => string
+}) {
+  if (points.length < 2) return <p className="muted small">Not enough history to draw a line.</p>
+  const w = 640
+  const h = 180
+  const pad = 8
+  const ys = points.map((p) => p.y)
+  const lo = Math.min(...ys)
+  const hi = Math.max(...ys)
+  const span = hi - lo || 1
+  const xy = points.map((p, i) => [
+    pad + (i / (points.length - 1)) * (w - 2 * pad),
+    pad + (1 - (p.y - lo) / span) * (h - 2 * pad),
+  ])
+  const path = xy.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+  return (
+    <figure className="line-chart">
+      <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label} preserveAspectRatio="none">
+        <path d={path} fill="none" stroke="var(--green)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption className="small muted">
+        {points[0].x} → {points[points.length - 1].x} · {format(lo)} to {format(hi)}
+      </figcaption>
+    </figure>
+  )
+}

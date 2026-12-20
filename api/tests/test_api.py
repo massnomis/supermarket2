@@ -20,6 +20,11 @@ def test_clean_turns_pandas_and_numpy_values_into_json_values():
     assert clean(float("inf")) is None
 
 
+def test_clean_keeps_lists_and_arrays_as_lists():
+    assert clean(np.array(["a", "b"])) == ["a", "b"]
+    assert clean([np.float64(1.5), None]) == [1.5, None]
+
+
 def test_records_skips_missing_columns_and_handles_empty_frames():
     df = pd.DataFrame({"a": [1, None], "b": ["x", "y"]})
     assert records(df, ["a", "missing"]) == [{"a": 1.0}, {"a": None}]

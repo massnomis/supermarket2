@@ -43,10 +43,13 @@ Tests use a stub of the data layer and need no token or cache:
 | Prices | Staples index (`/index`) | Done |
 | Prices | Deals (`/deals`) | Done: bargains, banner deals, promotions |
 | Prices | Price history | Not yet |
-| Produce & meat | Season, exotic, wholesale, meat & cheese | Not yet |
+| Produce & meat | Wholesale (`/wholesale`) | Done: latest survey, index, movers, shelf markup, item history |
+| Produce & meat | Meat & cheese (`/meat`) | Done: banner index, products, towns |
+| Produce & meat | Season, exotic produce | Not yet |
 | Shop & stores | Chains (`/chains`, `/chains/{brand}`) | Done |
 | Shop & stores | Store finder (`/stores`, `/stores/{id}`) | Done: filters, directory, store price. Map view not yet. |
-| Shop & stores | Assortment ("who sells what"), basket | Not yet |
+| Shop & stores | Who sells what (`/who-sells-what`) | Done: tiers, aisle grid, store profiles |
+| Shop & stores | Basket builder | Not yet |
 | Data | Pipeline (`/pipeline`) | Done: status, stale feeds, feeds table. Timeline charts unavailable (upstream returns 403). |
 
 The web app's maps are replaced by lists and bars for now. Map views need a map library and the town

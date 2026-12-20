@@ -11,10 +11,12 @@ const sections: { title: string; links: { to: string; label: string }[] }[] = [
       { to: '/deals', label: 'Deals' },
     ],
   },
+  { title: 'Produce & meat', links: [{ to: '/wholesale', label: 'Wholesale' }, { to: '/meat', label: 'Meat & cheese' }] },
   {
     title: 'Shop & stores',
     links: [
       { to: '/chains', label: 'Chains' },
+      { to: '/who-sells-what', label: 'Who sells what' },
       { to: '/stores', label: 'Store finder' },
     ],
   },
