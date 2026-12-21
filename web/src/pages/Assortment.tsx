@@ -1,25 +1,32 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
-import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, pct } from '../api'
+import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable, { type Column } from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import { api, count, pct, type Json } from '../api'
 import MapView from '../components/MapView'
 import { pointOf } from '../geo'
-
-type Data = Awaited<ReturnType<typeof api.assortment>>
 
 const tierClass = (t: unknown) => (t === 'Discount' ? 'good-text' : t === 'Premium' ? 'bad-text' : '')
 
 export default function Assortment() {
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data, error, retry } = useAsync('assortment', api.assortment)
 
-  useEffect(() => {
-    api.assortment().then(setData).catch((e: ApiError) => setError(e.message))
-  }, [])
-
-  if (error) return <Notice tone="error">Couldn't load this page: {error}</Notice>
-  if (!data) return <Loading what="who sells what (this can take a minute)" />
+  if (error) return <Failed what="this page" error={error} retry={retry} />
+  if (!data) return <Loading what="who sells what" slow="This compares the whole catalogue and can take a minute." />
   if (!data.ready) return <Notice>{data.message}</Notice>
+
+  type GridRow = (typeof data.grid)[number]
+  const aisle = (name: string): Column<GridRow> => {
+    const value = (row: GridRow) => (row.cells[name] === null || row.cells[name] === undefined ? null : Number(row.cells[name]))
+    return {
+      header: <span dir="auto">{name}</span>,
+      num: true,
+      value,
+      render: (row) => {
+        const n = value(row)
+        return n === null ? '' : <span className={n < 0 ? 'good-text' : 'bad-text'}>{pct(n)}</span>
+      },
+    }
+  }
 
   return (
     <>
@@ -51,63 +58,30 @@ export default function Assortment() {
       </Section>
 
       <Section title="Banner profiles" note="Level is the banner's average gap to the typical price. Breadth is how much of the catalogue it sells.">
-        <Table label="Banner profiles">
-          <thead>
-            <tr>
-              <th scope="col">Banner</th>
-              <th scope="col">Tier</th>
-              <th scope="col" className="num">Level</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col">Range</th>
-              <th scope="col">Strong in</th>
-              <th scope="col">Thin in</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.banners.map((b) => (
-              <tr key={String(b.banner)} className={b.ranked ? '' : 'muted-row'}>
-                <th scope="row" dir="auto">{String(b.banner)}</th>
-                <td className={tierClass(b.tier)}>{String(b.tier ?? '—')}</td>
-                <td className="num">{pct(Number(b.level))}</td>
-                <td className="num">{count(Number(b.stores))}</td>
-                <td>{String(b.range ?? '—')}</td>
-                <td dir="auto">{listText(b.strong)}</td>
-                <td dir="auto">{listText(b.thin)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Banner profiles"
+          rows={data.banners}
+          rowKey={(b) => String(b.banner)}
+          rowClass={(b) => (b.ranked ? '' : 'muted-row')}
+          columns={[
+            { header: 'Banner', dir: 'auto', search: true, value: (b) => String(b.banner), render: (b) => String(b.banner) },
+            { header: 'Tier', value: (b) => String(b.tier ?? ''), render: (b) => <span className={tierClass(b.tier)}>{String(b.tier ?? '—')}</span> },
+            { header: 'Level', num: true, value: (b) => Number(b.level), render: (b) => pct(Number(b.level)) },
+            { header: 'Stores', num: true, value: (b) => Number(b.stores), render: (b) => count(Number(b.stores)) },
+            { header: 'Range', value: (b) => String(b.range ?? ''), render: (b) => String(b.range ?? '—') },
+            { header: 'Strong in', dir: 'auto', render: (b) => listText(b.strong) },
+            { header: 'Thin in', dir: 'auto', render: (b) => listText(b.thin) },
+          ]}
+        />
       </Section>
 
       <Section title="Aisle profile" note="Each cell is the banner's gap to the typical price in that aisle. Green cheaper, red dearer.">
-        <Table label="Aisle profile">
-          <thead>
-            <tr>
-              <th scope="col">Banner</th>
-              {data.aisles.map((a) => (
-                <th key={a} scope="col" className="num" dir="auto">{a}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.grid.map((row) => (
-              <tr key={row.banner}>
-                <th scope="row" dir="auto">
-                  <Link to={`/chains`}>{row.banner}</Link>
-                </th>
-                {data.aisles.map((a) => {
-                  const v = row.cells[a]
-                  const n = v === undefined || v === null ? null : Number(v)
-                  return (
-                    <td key={a} className={`num ${n === null ? '' : n < 0 ? 'good-text' : 'bad-text'}`}>
-                      {n === null ? '' : pct(n)}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<GridRow>
+          label="Aisle profile"
+          rows={data.grid}
+          rowKey={(row) => row.banner}
+          columns={[{ header: 'Banner', dir: 'auto', search: true, value: (row) => row.banner, render: (row) => row.banner }, ...data.aisles.map(aisle)]}
+        />
       </Section>
 
       <Section title="On the map" note="Each dot is a store, coloured by its tier: green discount, grey mid-priced, red premium.">
@@ -122,28 +96,18 @@ export default function Assortment() {
         />
       </Section>
       <Section title="Stores" note="Each store against its own banner's average.">
-        <Table label="Stores">
-          <thead>
-            <tr>
-              <th scope="col">Store</th>
-              <th scope="col">Banner</th>
-              <th scope="col">Town</th>
-              <th scope="col">Tier</th>
-              <th scope="col" className="num">Level</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.stores.map((s) => (
-              <tr key={String(s.store_id)}>
-                <th scope="row" dir="auto">{String(s.store_name)}</th>
-                <td dir="auto">{String(s.banner)}</td>
-                <td dir="auto">{String(s.city_en || '—')}</td>
-                <td className={tierClass(s.tier)}>{String(s.tier ?? '—')}</td>
-                <td className="num">{pct(Number(s.level))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Stores"
+          rows={data.stores}
+          rowKey={(s) => String(s.store_id)}
+          columns={[
+            { header: 'Store', dir: 'auto', search: true, value: (s) => String(s.store_name), render: (s) => String(s.store_name) },
+            { header: 'Banner', dir: 'auto', search: true, value: (s) => String(s.banner), render: (s) => String(s.banner) },
+            { header: 'Town', dir: 'auto', search: true, value: (s) => String(s.city_en || ''), render: (s) => String(s.city_en || '—') },
+            { header: 'Tier', value: (s) => String(s.tier ?? ''), render: (s) => <span className={tierClass(s.tier)}>{String(s.tier ?? '—')}</span> },
+            { header: 'Level', num: true, value: (s) => Number(s.level), render: (s) => pct(Number(s.level)) },
+          ]}
+        />
       </Section>
     </>
   )

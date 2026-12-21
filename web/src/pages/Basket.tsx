@@ -1,21 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, money, type Json } from '../api'
+import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import PlaceBar from '../components/PlaceBar'
+import { readBasket, type BasketLine, type BasketResult as Result } from '../lib/basket'
+import { useAsync } from '../lib/useAsync'
+import { usePlaceParam } from '../lib/place'
+import { api, count, money, type Json } from '../api'
 import MapView from '../components/MapView'
-import LocationPicker from '../components/LocationPicker'
-import { findHood, findTown, usePlaces } from '../places'
+import { findHood, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
-
-type BasketLine = { kind: 'product' | 'produce'; label: string; qty: number; barcodes: number[]; key?: string }
-type Result = Awaited<ReturnType<typeof api.basket>>
 
 const STORAGE = 'supermarket2.basket'
 
 function load(): BasketLine[] {
   try {
-    const raw = localStorage.getItem(STORAGE)
-    return raw ? (JSON.parse(raw) as BasketLine[]) : []
+    return readBasket(localStorage.getItem(STORAGE))
   } catch {
     return []
   }
@@ -24,77 +24,50 @@ function load(): BasketLine[] {
 export default function Basket() {
   const [lines, setLines] = useState<BasketLine[]>(load)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<{ barcode: string; name: string }[]>([])
-  const [produce, setProduce] = useState<{ key: string; item: string }[]>([])
-  const [result, setResult] = useState<Result | null>(null)
-  const [area, setArea] = useState<string | null>(null)
-  const [hood, setHood] = useState<number | null>(null)
+  const [term, setTerm] = useState('')
+  const [asked, setAsked] = useState(0)
+  const { area, hood, set: setPlace } = usePlaceParam()
   const places = usePlaces()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    localStorage.setItem(STORAGE, JSON.stringify(lines))
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify(lines))
+    } catch {
+      /* the list still works for this visit */
+    }
   }, [lines])
 
   useEffect(() => {
-    api
-      .season('both')
-      .then((d) => d.ready && setProduce(d.items.map((i) => ({ key: String(i.key), item: String(i.item) }))))
-      .catch(() => setProduce([]))
-  }, [])
-
-  useEffect(() => {
-    const term = query.trim()
-    if (term.length < 2 || /^\d{8,14}$/.test(term)) {
-      setFound([])
-      return
-    }
-    const id = setTimeout(() => {
-      api
-        .search(term)
-        .then((d) => setFound(d.results.slice(0, 8).map((r) => ({ barcode: r.barcode, name: r.name }))))
-        .catch(() => setFound([]))
-    }, 300)
+    const id = setTimeout(() => setTerm(query.trim()), 300)
     return () => clearTimeout(id)
   }, [query])
 
+  const produce = useAsync('produce', () => api.season('both'))
+  const produceItems = produce.data?.ready ? produce.data.items.map((i) => ({ key: String(i.key), item: String(i.item) })) : []
+  const search = useAsync(term.length >= 2 && !/^\d{8,14}$/.test(term) ? term : null, () => api.search(term))
+  const found = query.trim() === term ? (search.data?.results.slice(0, 8) ?? []) : []
+
+  // Prices the basket at every store. Once asked, it follows the list and the chosen place.
+  const comparison = useAsync(asked && lines.length > 0 ? JSON.stringify([asked, lines, area, hood]) : null, () => api.basket(lines, area, hood))
+  const result = comparison.data
+  const busy = comparison.loading
+
   const add = (line: BasketLine) => {
-    setResult(null)
+    setAsked(0)
     setLines((cur) => [...cur, line])
   }
-  const setQty = (i: number, qty: number) =>
+  const setQty = (i: number, qty: number) => {
+    setAsked(0)
     setLines((cur) => cur.map((l, j) => (j === i ? { ...l, qty } : l)))
+  }
   const remove = (i: number) => {
-    setResult(null)
+    setAsked(0)
     setLines((cur) => cur.filter((_, j) => j !== i))
   }
+  const compare = () => setAsked((n) => n + 1)
+  const choose = (pickArea: string | null, pickHood: number | null) => setPlace(pickArea, pickHood)
 
-  // Prices the basket at every store. With an area, the result also lists that town's stores.
-  const compare = (pick: string | null = area, pickHood: number | null = hood) => {
-    setBusy(true)
-    setError(null)
-    api
-      .basket(lines, pick, pickHood)
-      .then((r) => {
-        setResult(r)
-        setArea(r.area)
-        setHood(r.hood)
-      })
-      .catch((e: ApiError) => setError(e.message))
-      .finally(() => setBusy(false))
-  }
-
-  // The location picked at the top, on a map or in the lists under it: one state for all of them.
-  const stocked = useMemo(() => places.filter((p) => p.stores > 0), [places])
-  const place = (hood !== null ? findHood(places, hood) : area ? findTown(places, area) : undefined) ?? null
-  const choose = (pickArea: string | null, pickHood: number | null) => {
-    setArea(pickArea)
-    setHood(pickHood)
-    if (result && lines.length > 0) compare(pickArea, pickHood)
-  }
-
-  const totalItems = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines])
+  const totalItems = lines.reduce((n, l) => n + l.qty, 0)
 
   return (
     <>
@@ -104,7 +77,7 @@ export default function Basket() {
         typical price, so stores that list less don't look cheaper by default.
       </p>
 
-      <LocationPicker places={stocked} value={place} onPick={(p) => choose(p?.area_id ?? null, p?.hood ?? null)} />
+      <PlaceBar />
 
       <Section title="Add products">
         <div className="controls">
@@ -113,6 +86,9 @@ export default function Basket() {
             <input type="search" dir="auto" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Product name" />
           </label>
         </div>
+        {search.loading && <p className="muted small" role="status">Searching…</p>}
+        {search.error && <Failed what="matches" error={search.error} retry={search.retry} />}
+        {search.data && search.data.results.length === 0 && query.trim() === term && <p className="empty">Nothing found for “{term}”.</p>}
         {found.length > 0 && (
           <ul className="plain">
             {found.map((f) => (
@@ -123,7 +99,7 @@ export default function Basket() {
                   onClick={() => {
                     add({ kind: 'product', label: f.name, qty: 1, barcodes: [Number(f.barcode)] })
                     setQuery('')
-                    setFound([])
+                    setTerm('')
                   }}
                 >
                   + <span dir="auto">{f.name}</span>
@@ -132,11 +108,11 @@ export default function Basket() {
             ))}
           </ul>
         )}
-        {produce.length > 0 && (
+        {produceItems.length > 0 && (
           <>
             <h3>Fruit and vegetables</h3>
             <div className="chips">
-              {produce.slice(0, 40).map((p) => (
+              {produceItems.slice(0, 40).map((p) => (
                 <button
                   key={p.key}
                   type="button"
@@ -155,7 +131,8 @@ export default function Basket() {
         {lines.length === 0 ? (
           <p className="muted">Nothing yet. Add products above, or <Link to="/search">search prices</Link> first.</p>
         ) : (
-          <Table label="Basket items">
+          <div className="table-wrap" role="region" aria-label="Basket items" tabIndex={0}>
+          <table>
             <thead>
               <tr>
                 <th scope="col">Item</th>
@@ -186,26 +163,27 @@ export default function Basket() {
                 </tr>
               ))}
             </tbody>
-          </Table>
+          </table>
+          </div>
         )}
         <div className="controls">
-          <button type="button" className="primary" disabled={lines.length === 0 || busy} onClick={() => compare()}>
+          <button type="button" className="primary" disabled={lines.length === 0 || busy} onClick={compare}>
             {busy ? 'Comparing…' : 'Compare at every store'}
           </button>
         </div>
       </Section>
 
-      {error && <Notice tone="error">Couldn't compare the basket: {error}</Notice>}
-      {busy && <Loading what="prices for every store" />}
+      {comparison.error && <Failed what="the comparison" error={comparison.error} retry={comparison.retry} />}
+      {busy && <Loading what="prices for every store" slow="A new list is priced at every store." />}
       {result && (
         <Results
           result={result}
-          onPickArea={(id) => compare(id, null)}
-          onPickHood={(h) => compare(area, h)}
-          onPickHoodOf={(a, h) => compare(a, h)}
+          onPickArea={(id) => choose(id, null)}
+          onPickHood={(h) => choose(area, h)}
+          onPickHoodOf={(a, h) => choose(a, h)}
           onPickHoodOnMap={(h) => {
             const found = findHood(places, h)
-            if (found?.area_id) compare(found.area_id, h)
+            if (found?.area_id) choose(found.area_id, h)
           }}
         />
       )}
@@ -245,6 +223,7 @@ function Results({
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
       )}
+      {!result.hasPlaces && <Notice>This server is an older version: it compares stores but can't break the totals down by town or neighbourhood.</Notice>}
       <Section title="On the map" note={hoodView ? 'Neighbourhoods of the chosen town. Click one to list its stores.' : 'Each dot is a store: green cheapest, red dearest by estimated total.'}>
         <div className="controls">
           <label>
@@ -307,88 +286,59 @@ function Results({
           />
         </Section>
       )}
-      {result.area && (
-        <Section title={listTitle} note="The same estimated totals, for this place only, cheapest first.">
-          {listed.length === 0 ? (
-            <p className="muted">No compared store here carries the basket.</p>
-          ) : (
-            <Table label={listTitle}>
-              <thead>
-                <tr>
-                  <th scope="col">Store</th>
-                  <th scope="col">Banner</th>
-                  <th scope="col" className="num">Estimated total</th>
-                  <th scope="col" className="num">Items listed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {listed.map((s, i) => (
-                  <tr key={`${String(s.store_id)}-area-${i}`}>
-                    <th scope="row" dir="auto">{String(s.store_name)}</th>
-                    <td dir="auto">{String(s.banner)}</td>
-                    <td className="num">{money(Number(s.est_total))}</td>
-                    <td className="num">{count(Number(s.carried))} of {count(result.items.length)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
+      {result.area && result.hasPlaces && (
+        <Section title={listTitle} note="The same estimated totals, for this place only.">
+          <StoreTotals label={listTitle} rows={listed} items={result.items.length} empty="No compared store here carries the basket." />
         </Section>
       )}
       <Section title="Cheapest stores" note="Estimated totals: the store's own prices for what it lists, the typical price for the rest.">
-        <Table label="Cheapest stores">
-          <thead>
-            <tr>
-              <th scope="col">Store</th>
-              <th scope="col">Banner</th>
-              <th scope="col" className="num">Estimated total</th>
-              <th scope="col" className="num">Items listed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.stores.map((s, i) => (
-              <tr key={`${String(s.store_id)}-${i}`}>
-                <th scope="row" dir="auto">{String(s.store_name)}{String(s.city_en) && <span className="muted">, {String(s.city_en)}</span>}</th>
-                <td dir="auto">{String(s.banner)}</td>
-                <td className="num">{money(Number(s.est_total))}</td>
-                <td className="num">{count(Number(s.carried))} of {count(result.items.length)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <StoreTotals label="Cheapest stores" rows={result.stores} items={result.items.length} empty="No store could be compared for this list." />
       </Section>
       <Section title="By banner">
-        <Table label="By banner">
-          <thead>
-            <tr>
-              <th scope="col">Banner</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col" className="num">Cheapest</th>
-              <th scope="col" className="num">Dearest</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.banners.map((b, i) => (
-              <tr key={`${String(b.banner)}-${i}`}>
-                <th scope="row" dir="auto">{String(b.banner)}</th>
-                <td className="num">{count(Number(b.stores))}</td>
-                <td className="num">{money(Number(b.min))}</td>
-                <td className="num">{money(Number(b.max))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="By banner"
+          rows={result.banners}
+          rowKey={(b, i) => `${String(b.banner)}-${i}`}
+          columns={[
+            { header: 'Banner', dir: 'auto', search: true, value: (b) => String(b.banner), render: (b) => String(b.banner) },
+            { header: 'Stores', num: true, value: (b) => Number(b.stores), render: (b) => count(Number(b.stores)) },
+            { header: 'Cheapest', num: true, value: (b) => Number(b.min), render: (b) => money(Number(b.min)) },
+            { header: 'Dearest', num: true, value: (b) => Number(b.max), render: (b) => money(Number(b.max)) },
+          ]}
+        />
       </Section>
       {result.pairs.length > 0 && (
-        <Section title="Split between two stores" note="Each item bought where the pair sells it cheaper.">
-          <ul className="plain">
+        <Section title="Split between two stores" note="Two stores in one town, buying each item where it is cheaper.">
+          <ul className="results">
             {result.pairs.map((p, i) => (
-              <li key={i} dir="auto">{Object.entries(p).filter(([k]) => /store|total|save/.test(k)).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</li>
+              <li key={i} className="pair">
+                <strong dir="auto">{String(p.city)}: {money(Number(p.total))}</strong>
+                <span className="good-text">Saves {money(Number(p.save))} on the cheapest single store there</span>
+                <span className="result-meta" dir="auto">{String(p.store_a)}: {String(p.list_a ?? '')}</span>
+                <span className="result-meta" dir="auto">{String(p.store_b)}: {String(p.list_b ?? '')}</span>
+              </li>
             ))}
           </ul>
         </Section>
       )}
     </>
+  )
+}
+
+function StoreTotals({ label, rows, items, empty }: { label: string; rows: Json[]; items: number; empty: string }) {
+  return (
+    <DataTable<Json>
+      label={label}
+      rows={rows}
+      empty={empty}
+      rowKey={(s, i) => `${String(s.store_id)}-${i}`}
+      columns={[
+        { header: 'Store', dir: 'auto', search: true, value: (s) => `${String(s.store_name)} ${String(s.city_en ?? '')}`, render: (s) => <>{String(s.store_name)}{s.city_en ? <span className="muted">, {String(s.city_en)}</span> : null}</> },
+        { header: 'Banner', dir: 'auto', search: true, value: (s) => String(s.banner), render: (s) => String(s.banner) },
+        { header: 'Estimated total', num: true, value: (s) => Number(s.est_total), render: (s) => money(Number(s.est_total)) },
+        { header: 'Items listed', num: true, value: (s) => Number(s.carried), render: (s) => `${count(Number(s.carried))} of ${count(items)}` },
+      ]}
+    />
   )
 }
 

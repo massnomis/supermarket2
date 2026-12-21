@@ -1,30 +1,18 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Bars, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, pct, when } from '../api'
+import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import { api, ApiError, count, pct, when, type IndexRow, type Json } from '../api'
 import StoreMap from '../components/StoreMap'
-
-type Brand = Awaited<ReturnType<typeof api.brand>>
 
 export default function ChainDetail() {
   const { brand: name = '' } = useParams()
-  const [data, setData] = useState<Brand | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data, error, retry } = useAsync(name, () => api.brand(name))
 
-  useEffect(() => {
-    let live = true
-    setData(null)
-    setError(null)
-    api
-      .brand(name)
-      .then((d) => live && setData(d))
-      .catch((e: ApiError) => live && setError(e.status === 404 ? 'No chain with that name.' : e.message))
-    return () => {
-      live = false
-    }
-  }, [name])
-
-  if (error) return <Notice tone="error">{error} <Link to="/chains">Back to chains</Link></Notice>
+  if (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this chain" error={error} retry={retry} />
+    return <Notice tone="error">No chain with that name. <Link to="/chains">Back to chains</Link></Notice>
+  }
   if (!data) return <Loading what={name} />
 
   const towns = [...data.towns].sort((a, b) => b.stores - a.stores)
@@ -48,52 +36,33 @@ export default function ChainDetail() {
 
       {data.staples_index.length > 0 && (
         <Section title="Staples index" note="100 is the national typical price for the staples. Below 100 is cheaper.">
-          <Table label="Staples index for this chain">
-            <thead>
-              <tr>
-                <th scope="col">Banner</th>
-                <th scope="col" className="num">Index</th>
-                <th scope="col" className="num">Vs typical</th>
-                <th scope="col" className="num">Staples</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.staples_index.map((r) => (
-                <tr key={r.banner}>
-                  <th scope="row" dir="auto">{r.banner}</th>
-                  <td className="num">{r.index.toFixed(1)}</td>
-                  <td className="num">{pct(r.vs_typical)}</td>
-                  <td className="num">{r.items}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DataTable<IndexRow>
+            label="Staples index for this chain"
+            rows={data.staples_index}
+            rowKey={(r) => r.banner}
+            columns={[
+              { header: 'Banner', dir: 'auto', value: (r) => r.banner, render: (r) => r.banner },
+              { header: 'Index', num: true, value: (r) => r.index, render: (r) => r.index.toFixed(1) },
+              { header: 'Vs typical', num: true, value: (r) => r.vs_typical, render: (r) => pct(r.vs_typical) },
+              { header: 'Staples', num: true, value: (r) => r.items, render: (r) => r.items },
+            ]}
+          />
         </Section>
       )}
 
       <Section title="Banners" note="Each banner is a separate price feed with its own stores and prices.">
-        <Table label="Banners">
-          <thead>
-            <tr>
-              <th scope="col">Banner</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col" className="num">Shelf prices</th>
-              <th scope="col" className="num">Deal rows</th>
-              <th scope="col">Freshness</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.banners.map((b, i) => (
-              <tr key={`${b.banner}-${i}`}>
-                <th scope="row" dir="auto">{String(b.banner)}</th>
-                <td className="num">{count(Number(b.stores))}</td>
-                <td className="num">{count(Number(b.listings))}</td>
-                <td className="num">{count(Number(b.promo_rows))}</td>
-                <td>{String(b.status ?? '—')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Banners"
+          rows={data.banners}
+          rowKey={(b, i) => `${String(b.banner)}-${i}`}
+          columns={[
+            { header: 'Banner', dir: 'auto', value: (b) => String(b.banner), render: (b) => String(b.banner) },
+            { header: 'Stores', num: true, value: (b) => Number(b.stores), render: (b) => count(Number(b.stores)) },
+            { header: 'Shelf prices', num: true, value: (b) => Number(b.listings), render: (b) => count(Number(b.listings)) },
+            { header: 'Deal rows', num: true, value: (b) => Number(b.promo_rows), render: (b) => count(Number(b.promo_rows)) },
+            { header: 'Freshness', value: (b) => String(b.status ?? ''), render: (b) => String(b.status ?? '—') },
+          ]}
+        />
       </Section>
 
       <Section title="On the map" note="Towns are shaded by how many of this chain's stores they have.">

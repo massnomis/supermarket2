@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 export function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: 'good' | 'bad'; hint?: string }) {
   return (
@@ -32,8 +32,39 @@ export function Notice({ tone = 'warn', children }: { tone?: 'warn' | 'error'; c
   )
 }
 
-export function Loading({ what }: { what: string }) {
-  return <p className="muted" aria-live="polite">Loading {what}…</p>
+// A wait that says what is happening, and for a slow one how long it has been.
+export function Loading({ what, slow }: { what: string; slow?: string }) {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setSeconds((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <div className="loading">
+      <p role="status">Loading {what}…</p>
+      {slow && seconds >= 4 && (
+        <p className="muted small">
+          {slow} <span aria-hidden="true">({seconds}s so far)</span>
+        </p>
+      )}
+      <div className="skeleton" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+    </div>
+  )
+}
+
+export function Failed({ what, error, retry }: { what: string; error: Error; retry: () => void }) {
+  return (
+    <Notice tone="error">
+      Couldn't load {what}: {error.message}{' '}
+      <button type="button" className="link-button" onClick={retry}>
+        Try again
+      </button>
+    </Notice>
+  )
 }
 
 // Horizontal bars for a list of labelled values, scaled to the largest value.
@@ -62,14 +93,6 @@ export function Bars({
         </li>
       ))}
     </ul>
-  )
-}
-
-export function Table({ children, label }: { children: ReactNode; label: string }) {
-  return (
-    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
-      <table>{children}</table>
-    </div>
   )
 }
 
@@ -102,7 +125,7 @@ export function Line({
         <path d={path} fill="none" stroke="var(--green)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption className="small muted">
-        {points[0].x} → {points[points.length - 1].x} · {format(lo)} to {format(hi)}
+        {points[0].x} to {points[points.length - 1].x}. Lowest {format(lo)}, highest {format(hi)}, latest {format(ys[ys.length - 1])}.
       </figcaption>
     </figure>
   )

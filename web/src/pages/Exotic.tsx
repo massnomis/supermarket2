@@ -1,36 +1,19 @@
-import { useEffect, useState } from 'react'
-import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, money, pct, type Json } from '../api'
+import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import { useParam } from '../lib/useParam'
+import { api, count, money, pct, type Json } from '../api'
 import { ItemMap } from './Season'
 
-type Data = Awaited<ReturnType<typeof api.exotic>>
-type Detail = Awaited<ReturnType<typeof api.exoticItem>>
-
 export default function Exotic() {
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [key, setKey] = useState<string | null>(null)
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [key, setKey] = useParam('item')
+  const all = useAsync('exotic', api.exotic)
+  const item = useAsync(key || null, () => api.exoticItem(key))
+  const data = all.data
+  const detail = item.data
 
-  useEffect(() => {
-    api.exotic().then(setData).catch((e: ApiError) => setError(e.message))
-  }, [])
-
-  useEffect(() => {
-    if (!key) return
-    let live = true
-    setDetail(null)
-    api
-      .exoticItem(key)
-      .then((d) => live && setDetail(d))
-      .catch(() => live && setDetail(null))
-    return () => {
-      live = false
-    }
-  }, [key])
-
-  if (error) return <Notice tone="error">Couldn't load exotic fruit prices: {error}</Notice>
-  if (!data) return <Loading what="exotic fruit prices" />
+  if (all.error) return <Failed what="exotic fruit prices" error={all.error} retry={all.retry} />
+  if (!data) return <Loading what="exotic fruit prices" slow="Prices are being collected from every store." />
   if (!data.ready) return <Notice>{data.message}</Notice>
 
   const top = data.markups[0]
@@ -48,112 +31,70 @@ export default function Exotic() {
       </Stats>
 
       <Section title="Prices" note="Select a fruit for its prices by chain and by store.">
-        <Table label="Exotic fruit prices">
-          <thead>
-            <tr>
-              <th scope="col">Fruit</th>
-              <th scope="col" className="num">Typical</th>
-              <th scope="col" className="num">Cheapest brand</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col">Cheapest store</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.lineup.map((f) => (
-              <tr key={String(f.key)}>
-                <th scope="row">
-                  <button type="button" className="link-button" onClick={() => setKey(String(f.key))}>
-                    {String(f.emoji ?? '')} {String(f.item)}
-                  </button>
-                </th>
-                <td className="num">{f.priced === true ? `${money(Number(f.typical))} /${String(f.basis)}` : '—'}</td>
-                <td className="num">
-                  {f.priced === true ? money(Number(f.cheapest_brand_price)) : '—'}{' '}
-                  <span className="muted small" dir="auto">{String(f.cheapest_brand ?? '')}</span>
-                </td>
-                <td className="num">{count(Number(f.stores))}</td>
-                <td dir="auto">{f.priced === true ? `${String(f.cheapest_store_banner ?? '')} · ${String(f.cheapest_store ?? '')}` : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Exotic fruit prices"
+          rows={data.lineup}
+          rowKey={(f) => String(f.key)}
+          columns={[
+            { header: 'Fruit', search: true, value: (f) => String(f.item), render: (f) => <button type="button" className="link-button" aria-pressed={key === String(f.key)} onClick={() => setKey(String(f.key))}>{String(f.emoji ?? '')} {String(f.item)}</button> },
+            { header: 'Typical', num: true, value: (f) => (f.priced === true ? Number(f.typical) : null), render: (f) => (f.priced === true ? `${money(Number(f.typical))} /${String(f.basis)}` : '—') },
+            { header: 'Cheapest brand', num: true, value: (f) => (f.priced === true ? Number(f.cheapest_brand_price) : null), render: (f) => <>{f.priced === true ? money(Number(f.cheapest_brand_price)) : '—'} <span className="muted small" dir="auto">{String(f.cheapest_brand ?? '')}</span></> },
+            { header: 'Stores', num: true, value: (f) => Number(f.stores), render: (f) => count(Number(f.stores)) },
+            { header: 'Cheapest store', dir: 'auto', render: (f) => (f.priced === true ? `${String(f.cheapest_store_banner ?? '')} · ${String(f.cheapest_store ?? '')}` : '—') },
+          ]}
+        />
       </Section>
 
       {key && (
-        <Section title={detail ? `${key}: by chain` : 'Loading…'}>
-          {!detail && <Loading what="this fruit" />}
+        <Section title={`${key}: by chain`}>
+          <button type="button" className="link-button" onClick={() => setKey('')}>Close</button>
+          {item.loading && <Loading what="this fruit" />}
+          {item.error && <Failed what="this fruit" error={item.error} retry={item.retry} />}
           {detail && (
             <>
               <ItemMap rows={detail.map as Json[]} />
-              <Table label="By chain">
-                <thead>
-                  <tr>
-                    <th scope="col">Chain</th>
-                    <th scope="col" className="num">Stores</th>
-                    <th scope="col" className="num">Lowest</th>
-                    <th scope="col" className="num">Median</th>
-                    <th scope="col" className="num">Highest</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.chains.map((c, i) => (
-                    <tr key={`${String(c.brand)}-${i}`}>
-                      <th scope="row" dir="auto">{String(c.brand)}</th>
-                      <td className="num">{count(Number(c.stores))}</td>
-                      <td className="num">{money(Number(c.min))}</td>
-                      <td className="num">{money(Number(c.median))}</td>
-                      <td className="num">{money(Number(c.max))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
+              <DataTable<Json>
+                label="By chain"
+                rows={detail.chains}
+                rowKey={(c, i) => `${String(c.brand)}-${i}`}
+                columns={[
+                  { header: 'Chain', dir: 'auto', search: true, value: (c) => String(c.brand), render: (c) => String(c.brand) },
+                  { header: 'Stores', num: true, value: (c) => Number(c.stores), render: (c) => count(Number(c.stores)) },
+                  { header: 'Lowest', num: true, value: (c) => Number(c.min), render: (c) => money(Number(c.min)) },
+                  { header: 'Median', num: true, value: (c) => Number(c.median), render: (c) => money(Number(c.median)) },
+                  { header: 'Highest', num: true, value: (c) => Number(c.max), render: (c) => money(Number(c.max)) },
+                ]}
+              />
             </>
           )}
         </Section>
       )}
 
       <Section title="Market to shelf" note="Tzrifin wholesale price against the typical shelf price.">
-        <Table label="Market to shelf">
-          <thead>
-            <tr>
-              <th scope="col">Fruit</th>
-              <th scope="col" className="num">Wholesale</th>
-              <th scope="col" className="num">Shelf</th>
-              <th scope="col" className="num">Markup</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.markups.map((m, i) => (
-              <tr key={`${String(m.key)}-${i}`}>
-                <th scope="row" dir="auto">{String(m.key)}</th>
-                <td className="num">{money(Number(m.wholesale))} <span className="muted small">/{String(m.basis)}</span></td>
-                <td className="num">{money(Number(m.shelf))}</td>
-                <td className="num">{pct(Number(m.markup))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Market to shelf"
+          rows={data.markups}
+          rowKey={(m, i) => `${String(m.key)}-${i}`}
+          columns={[
+            { header: 'Fruit', dir: 'auto', search: true, value: (m) => String(m.key), render: (m) => String(m.key) },
+            { header: 'Wholesale', num: true, value: (m) => Number(m.wholesale), render: (m) => <>{money(Number(m.wholesale))} <span className="muted small">/{String(m.basis)}</span></> },
+            { header: 'Shelf', num: true, value: (m) => Number(m.shelf), render: (m) => money(Number(m.shelf)) },
+            { header: 'Markup', num: true, value: (m) => Number(m.markup), render: (m) => pct(Number(m.markup)) },
+          ]}
+        />
       </Section>
 
       <Section title="Who carries what" note="Share of exotic fruits each chain sells fresh.">
-        <Table label="Chains carrying exotic fruit">
-          <thead>
-            <tr>
-              <th scope="col">Chain</th>
-              <th scope="col" className="num">Fruits</th>
-              <th scope="col" className="num">Average share</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.chains.map((c: Json, i: number) => (
-              <tr key={i}>
-                <th scope="row" dir="auto">{String(c.brand)}</th>
-                <td className="num">{String(c.fruits)} of {String(c.of)}</td>
-                <td className="num">{pct(Number(c.avg_share) * 100)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Chains carrying exotic fruit"
+          rows={data.chains}
+          rowKey={(_, i) => String(i)}
+          columns={[
+            { header: 'Chain', dir: 'auto', search: true, value: (c) => String(c.brand), render: (c) => String(c.brand) },
+            { header: 'Fruits', num: true, value: (c) => Number(c.fruits), render: (c) => `${String(c.fruits)} of ${String(c.of)}` },
+            { header: 'Average share', num: true, value: (c) => Number(c.avg_share), render: (c) => pct(Number(c.avg_share) * 100) },
+          ]}
+        />
       </Section>
     </>
   )

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Line, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, money, pct, type Json } from '../api'
+import { Failed, Line, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import Choice from '../components/Choice'
+import { useAsync } from '../lib/useAsync'
+import { useParam } from '../lib/useParam'
+import { api, count, money, pct, type Json } from '../api'
 import MapView from '../components/MapView'
 import { pointOf, priceColor } from '../geo'
-
-type Data = Awaited<ReturnType<typeof api.season>>
-type Detail = Awaited<ReturnType<typeof api.seasonItem>>
 
 const KINDS = [
   { value: 'fruit', label: 'Fruit' },
@@ -14,37 +14,12 @@ const KINDS = [
 ]
 
 export default function Season() {
-  const [kind, setKind] = useState('fruit')
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [key, setKey] = useState<string | null>(null)
-  const [detail, setDetail] = useState<Detail | null>(null)
-
-  useEffect(() => {
-    let live = true
-    setData(null)
-    setError(null)
-    api
-      .season(kind)
-      .then((d) => live && setData(d))
-      .catch((e: ApiError) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [kind])
-
-  useEffect(() => {
-    if (!key) return
-    let live = true
-    setDetail(null)
-    api
-      .seasonItem(key)
-      .then((d) => live && setDetail(d))
-      .catch(() => live && setDetail(null))
-    return () => {
-      live = false
-    }
-  }, [key])
+  const [kind, setKind] = useParam('kind', 'fruit')
+  const [key, setKey] = useParam('item')
+  const list = useAsync(kind, () => api.season(kind))
+  const item = useAsync(key || null, () => api.seasonItem(key))
+  const data = list.data
+  const detail = item.data
 
   return (
     <>
@@ -53,16 +28,9 @@ export default function Season() {
         What's cheap in the produce aisle right now. Fresh fruit and vegetables priced per kilo at every store. A crop in
         season is plentiful, so its price is low and falling.
       </p>
-      <fieldset className="segmented">
-        <legend className="visually-hidden">Show</legend>
-        {KINDS.map((k) => (
-          <label key={k.value}>
-            <input type="radio" name="kind" checked={kind === k.value} onChange={() => setKind(k.value)} /> {k.label}
-          </label>
-        ))}
-      </fieldset>
-      {error && <Notice tone="error">Couldn't load produce prices: {error}</Notice>}
-      {!data && !error && <Loading what="produce prices" />}
+      <Choice label="Show" name="kind" value={kind} onChange={setKind} options={KINDS.map((k) => [k.value, k.label])} />
+      {list.error && <Failed what="produce prices" error={list.error} retry={list.retry} />}
+      {list.loading && <Loading what="produce prices" slow="Prices are being collected from every store." />}
       {data && !data.ready && <Notice>{data.message}</Notice>}
       {data && data.ready && (
         <>
@@ -87,40 +55,37 @@ export default function Season() {
           </Stats>
 
           <Section title="Items" note="Typical price is the median across stores. Select an item for its history and brands.">
-            <Table label="Produce items">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col" className="num">Typical</th>
-                  <th scope="col" className="num">Cheapest brand</th>
-                  <th scope="col" className="num">Stores</th>
-                  <th scope="col">Months</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((it) => (
-                  <tr key={String(it.key)} onClick={() => setKey(String(it.key))} className="clickable">
-                    <th scope="row">
-                      <button type="button" className="link-button" onClick={() => setKey(String(it.key))}>
+            <DataTable<Json>
+              label="Produce items"
+              rows={data.items}
+              rowKey={(it) => String(it.key)}
+              columns={[
+                {
+                  header: 'Item',
+                  search: true,
+                  value: (it) => String(it.item),
+                  render: (it) => (
+                    <>
+                      <button type="button" className="link-button" aria-pressed={key === String(it.key)} onClick={() => setKey(String(it.key))}>
                         {String(it.emoji ?? '')} {String(it.item)}
                       </button>
                       {it.in_season === true && it.year_round !== true && <span className="tag">in season</span>}
-                    </th>
-                    <td className="num">{money(Number(it.typical))} <span className="muted small">/{String(it.basis)}</span></td>
-                    <td className="num">
-                      {money(Number(it.cheapest_brand_price))} <span className="muted small" dir="auto">{String(it.cheapest_brand)}</span>
-                    </td>
-                    <td className="num">{count(Number(it.stores))}</td>
-                    <td className="small">{it.year_round === true ? 'All year' : (it.months as string[]).join(' ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+                    </>
+                  ),
+                },
+                { header: 'Typical', num: true, value: (it) => Number(it.typical), render: (it) => <>{money(Number(it.typical))} <span className="muted small">/{String(it.basis)}</span></> },
+                { header: 'Cheapest brand', num: true, value: (it) => Number(it.cheapest_brand_price), render: (it) => <>{money(Number(it.cheapest_brand_price))} <span className="muted small" dir="auto">{String(it.cheapest_brand)}</span></> },
+                { header: 'Stores', num: true, value: (it) => Number(it.stores), render: (it) => count(Number(it.stores)) },
+                { header: 'Months', render: (it) => <span className="small">{it.year_round === true ? 'All year' : (it.months as string[]).join(' ')}</span> },
+              ]}
+            />
           </Section>
 
           {key && (
-            <Section title={detail ? String(detail.item.item) : 'Loading…'}>
-              {!detail && <Loading what="this item" />}
+            <Section title={detail ? String(detail.item.item) : 'Selected item'}>
+              <button type="button" className="link-button" onClick={() => setKey('')}>Close</button>
+              {item.loading && <Loading what="this item" />}
+              {item.error && <Failed what="this item" error={item.error} retry={item.retry} />}
               {detail && (
                 <>
                   <Line
@@ -130,26 +95,17 @@ export default function Season() {
                   />
                   <ItemMap rows={detail.map as Json[]} />
                   <h3>By brand</h3>
-                  <Table label="By brand">
-                    <thead>
-                      <tr>
-                        <th scope="col">Brand</th>
-                        <th scope="col" className="num">Price</th>
-                        <th scope="col" className="num">Vs typical</th>
-                        <th scope="col" className="num">Stores</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.brands.map((b, i) => (
-                        <tr key={`${String(b.brand)}-${i}`}>
-                          <th scope="row" dir="auto">{String(b.brand)}</th>
-                          <td className="num">{money(Number(b.price))}</td>
-                          <td className={`num ${Number(b.vs_typical) < 0 ? 'good-text' : 'bad-text'}`}>{pct(Number(b.vs_typical))}</td>
-                          <td className="num">{count(Number(b.stores))}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
+                  <DataTable<Json>
+                    label="By brand"
+                    rows={detail.brands}
+                    rowKey={(b, i) => `${String(b.brand)}-${i}`}
+                    columns={[
+                      { header: 'Brand', dir: 'auto', search: true, value: (b) => String(b.brand), render: (b) => String(b.brand) },
+                      { header: 'Price', num: true, value: (b) => Number(b.price), render: (b) => money(Number(b.price)) },
+                      { header: 'Vs typical', num: true, value: (b) => Number(b.vs_typical), render: (b) => <span className={Number(b.vs_typical) < 0 ? 'good-text' : 'bad-text'}>{pct(Number(b.vs_typical))}</span> },
+                      { header: 'Stores', num: true, value: (b) => Number(b.stores), render: (b) => count(Number(b.stores)) },
+                    ]}
+                  />
                   {detail.varieties.length > 0 && (
                     <>
                       <h3>Varieties</h3>
@@ -168,26 +124,17 @@ export default function Season() {
 
 function VarietyTable({ rows }: { rows: Json[] }) {
   return (
-    <Table label="Varieties">
-      <thead>
-        <tr>
-          <th scope="col">Variety</th>
-          <th scope="col">Brand</th>
-          <th scope="col" className="num">Price</th>
-          <th scope="col" className="num">Stores</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i}>
-            <th scope="row" dir="auto">{String(r.name)}</th>
-            <td dir="auto">{String(r.brand)}</td>
-            <td className="num">{money(Number(r.price))}</td>
-            <td className="num">{count(Number(r.stores))}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <DataTable<Json>
+      label="Varieties"
+      rows={rows}
+      rowKey={(_, i) => String(i)}
+      columns={[
+        { header: 'Variety', dir: 'auto', search: true, value: (r) => String(r.name), render: (r) => String(r.name) },
+        { header: 'Brand', dir: 'auto', search: true, value: (r) => String(r.brand), render: (r) => String(r.brand) },
+        { header: 'Price', num: true, value: (r) => Number(r.price), render: (r) => money(Number(r.price)) },
+        { header: 'Stores', num: true, value: (r) => Number(r.stores), render: (r) => count(Number(r.stores)) },
+      ]}
+    />
   )
 }
 

@@ -1,43 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Line, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, money, pct, type WholesaleItem } from '../api'
-
-type Data = Awaited<ReturnType<typeof api.wholesale>>
-type History = { points: Record<string, unknown>[] }
+import { Failed, Line, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import { useParam } from '../lib/useParam'
+import { api, count, money, pct, type Json, type WholesaleItem } from '../api'
 
 export default function Wholesale() {
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<WholesaleItem | null>(null)
-  const [history, setHistory] = useState<History | null>(null)
-  const [query, setQuery] = useState('')
+  const [pickedId, setPickedId] = useParam('item')
+  const all = useAsync('wholesale', api.wholesale)
+  const past = useAsync(pickedId || null, () => api.wholesaleHistory(Number(pickedId)))
+  const data = all.data
+  const history = past.data
 
-  useEffect(() => {
-    api.wholesale().then(setData).catch((e: ApiError) => setError(e.message))
-  }, [])
-
-  useEffect(() => {
-    if (!picked) return
-    let live = true
-    setHistory(null)
-    api
-      .wholesaleHistory(Number(picked.product_id))
-      .then((h) => live && setHistory(h))
-      .catch(() => live && setHistory({ points: [] }))
-    return () => {
-      live = false
-    }
-  }, [picked])
-
-  const filtered = useMemo(() => {
-    if (!data || !data.ready) return []
-    const q = query.trim().toLowerCase()
-    return data.latest.filter((i) => !q || `${i.name} ${i.item} ${i.variety}`.toLowerCase().includes(q))
-  }, [data, query])
-
-  if (error) return <Notice tone="error">Couldn't load wholesale prices: {error}</Notice>
+  if (all.error) return <Failed what="wholesale prices" error={all.error} retry={all.retry} />
   if (!data) return <Loading what="wholesale prices" />
   if (!data.ready) return <Notice>{data.message}</Notice>
+  const picked = data.latest.find((i) => String(i.product_id) === pickedId)
 
   return (
     <>
@@ -75,67 +52,42 @@ export default function Wholesale() {
         {data.markup.length === 0 ? (
           <p className="muted">No shelf prices matched yet.</p>
         ) : (
-          <Table label="Shelf markup">
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col" className="num">Wholesale</th>
-                <th scope="col" className="num">Shelf</th>
-                <th scope="col" className="num">Markup</th>
-                <th scope="col" className="num">Stores</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.markup.map((m, i) => (
-                <tr key={`${String(m.key)}-${i}`}>
-                  <th scope="row" dir="auto">{String(m.item)}</th>
-                  <td className="num">{money(Number(m.wholesale))}</td>
-                  <td className="num">{money(Number(m.shelf))}</td>
-                  <td className="num">{pct(Number(m.markup))}</td>
-                  <td className="num">{count(Number(m.stores))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DataTable<Json>
+            label="Shelf markup"
+            rows={data.markup}
+            rowKey={(m, i) => `${String(m.key)}-${i}`}
+            columns={[
+              { header: 'Item', dir: 'auto', search: true, value: (m) => String(m.item), render: (m) => String(m.item) },
+              { header: 'Wholesale', num: true, value: (m) => Number(m.wholesale), render: (m) => money(Number(m.wholesale)) },
+              { header: 'Shelf', num: true, value: (m) => Number(m.shelf), render: (m) => money(Number(m.shelf)) },
+              { header: 'Markup', num: true, value: (m) => Number(m.markup), render: (m) => pct(Number(m.markup)) },
+              { header: 'Stores', num: true, value: (m) => Number(m.stores), render: (m) => count(Number(m.stores)) },
+            ]}
+          />
         )}
       </Section>
 
       <Section title="All items" note="Choose an item to see its price history.">
-        <div className="controls">
-          <label className="grow">
-            Filter
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or variety" />
-          </label>
-        </div>
-        <Table label="Items">
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Variety</th>
-              <th scope="col">Grade</th>
-              <th scope="col" className="num">Price</th>
-              <th scope="col" className="num">Change</th>
-              <th scope="col" className="num">Vs last year</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((i) => (
-              <tr key={`${i.product_id}-${i.grade}`} onClick={() => setPicked(i)} className="clickable">
-                <th scope="row" dir="auto">{i.item}</th>
-                <td dir="auto">{i.variety}</td>
-                <td>{i.grade}</td>
-                <td className="num">{money(i.price)} <span className="muted small">/{i.basis}</span></td>
-                <td className={`num ${i.change > 0 ? 'bad-text' : i.change < 0 ? 'good-text' : ''}`}>{pct(i.change)}</td>
-                <td className="num">{pct(i.vs_year)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<WholesaleItem>
+          label="Items"
+          rows={data.latest}
+          rowKey={(i) => `${i.product_id}-${i.grade}`}
+          columns={[
+            { header: 'Item', dir: 'auto', search: true, value: (i) => `${i.item} ${i.name}`, render: (i) => <button type="button" className="link-button" aria-pressed={pickedId === String(i.product_id)} onClick={() => setPickedId(String(i.product_id))}>{i.item}</button> },
+            { header: 'Variety', dir: 'auto', search: true, value: (i) => i.variety, render: (i) => i.variety },
+            { header: 'Grade', value: (i) => i.grade, render: (i) => i.grade },
+            { header: 'Price', num: true, value: (i) => i.price, render: (i) => <>{money(i.price)} <span className="muted small">/{i.basis}</span></> },
+            { header: 'Change', num: true, value: (i) => i.change, render: (i) => <span className={i.change > 0 ? 'bad-text' : i.change < 0 ? 'good-text' : ''}>{pct(i.change)}</span> },
+            { header: 'Vs last year', num: true, value: (i) => i.vs_year, render: (i) => pct(i.vs_year) },
+          ]}
+        />
       </Section>
 
       {picked && (
         <Section title={`${picked.item} · ${picked.variety}`} note="Monthly wholesale price, Tzrifin.">
-          {!history && <Loading what="this item's history" />}
+          <button type="button" className="link-button" onClick={() => setPickedId('')}>Close</button>
+          {past.loading && <Loading what="this item's history" />}
+          {past.error && <Failed what="this history" error={past.error} retry={past.retry} />}
           {history && history.points.length === 0 && <p className="muted">No history for this item.</p>}
           {history && history.points.length > 0 && (
             <Line

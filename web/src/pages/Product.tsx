@@ -1,31 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { Bars, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
+import { Bars, Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
 import MapView from '../components/MapView'
 import { pointOf, priceColor } from '../geo'
-import { api, ApiError, count, money, pct, type Product as ProductData } from '../api'
+import { api, ApiError, count, money, pct, type Banner, type Json, type ProductStore, type Product as ProductData } from '../api'
 
 export default function Product() {
   const { barcode = '' } = useParams()
-  const [data, setData] = useState<ProductData | null>(null)
-  const [error, setError] = useState<{ status: number; message: string } | null>(null)
-  const [deals, setDeals] = useState<{ deals: Record<string, unknown>[] } | null>(null)
-  const [dealsError, setDealsError] = useState<string | null>(null)
+  return <ProductPage key={barcode} barcode={barcode} />
+}
 
-  useEffect(() => {
-    let live = true
-    setData(null)
-    setError(null)
-    setDeals(null)
-    setDealsError(null)
-    api
-      .product(barcode)
-      .then((d) => live && setData(d))
-      .catch((e: ApiError) => live && setError({ status: e.status, message: e.message }))
-    return () => {
-      live = false
-    }
-  }, [barcode])
+function ProductPage({ barcode }: { barcode: string }) {
+  const { data, error, retry } = useAsync(barcode, () => api.product(barcode))
+  const [wantDeals, setWantDeals] = useState(false)
+  const deals = useAsync(wantDeals ? barcode : null, () => api.productDeals(barcode))
 
   const towns = useMemo(() => {
     if (!data) return []
@@ -43,30 +33,21 @@ export default function Product() {
   }, [data])
 
   if (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) return <Failed what="this product" error={error} retry={retry} />
     return (
       <Notice tone="error">
-        <strong>Couldn't show this product.</strong>{' '}
-        {error.status === 404 ? 'No chain has published a price for this barcode.' : error.message}{' '}
-        <Link to="/search">Search by name instead</Link>
+        <strong>No chain has published a price for this barcode.</strong> <Link to="/search">Search by name instead</Link>
       </Notice>
     )
   }
-  if (!data) return <Loading what="prices" />
-
-  const loadDeals = () => {
-    setDealsError(null)
-    api
-      .productDeals(barcode)
-      .then((d) => setDeals(d))
-      .catch((e: ApiError) => setDealsError(e.message))
-  }
+  if (!data) return <Loading what="prices" slow="Every store's price is being collected for the first time." />
 
   return (
     <article>
       <Link to="/search" className="back">← Back to search</Link>
       <header className="product-head">
-        <p className="eyebrow">Barcode {data.barcode}</p>
         <h1 className="page-title" dir="auto">{data.name || data.barcode}</h1>
+        <p className="muted small">Barcode {data.barcode}</p>
         {data.manufacturer && <p className="muted" dir="auto">{data.manufacturer}</p>}
       </header>
 
@@ -88,30 +69,18 @@ export default function Product() {
       </p>
 
       <Section title="Banners, cheapest first">
-        <Table label="Banners">
-          <thead>
-            <tr>
-              <th scope="col">Banner</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col" className="num">Median</th>
-              <th scope="col" className="num">Range</th>
-              <th scope="col" className="num">Vs typical</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.banners.map((b) => (
-              <tr key={b.banner}>
-                <th scope="row" dir="auto">
-                  <Link to={`/chains/${encodeURIComponent(b.brand)}`}>{b.banner}</Link>
-                </th>
-                <td className="num">{count(b.stores)}</td>
-                <td className="num">{money(b.median)}</td>
-                <td className="num">{money(b.min)} – {money(b.max)}</td>
-                <td className="num">{pct(b.vs_typical)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Banner>
+          label="Banners"
+          rows={data.banners}
+          rowKey={(b) => b.banner}
+          columns={[
+            { header: 'Banner', dir: 'auto', search: true, value: (b) => b.banner, render: (b) => <Link to={`/chains/${encodeURIComponent(b.brand)}`}>{b.banner}</Link> },
+            { header: 'Stores', num: true, value: (b) => b.stores, render: (b) => count(b.stores) },
+            { header: 'Median', num: true, value: (b) => b.median, render: (b) => money(b.median) },
+            { header: 'Range', num: true, value: (b) => b.min, render: (b) => `${money(b.min)} – ${money(b.max)}` },
+            { header: 'Vs typical', num: true, value: (b) => b.vs_typical, render: (b) => pct(b.vs_typical) },
+          ]}
+        />
       </Section>
 
       <Section title="Map of prices" note="Each dot is a store, green cheapest to red dearest.">
@@ -123,57 +92,40 @@ export default function Product() {
       </Section>
 
       <Section title="Deals on this product" note="Current promotions, checked banner by banner. This takes a little longer.">
-        {!deals && !dealsError && (
-          <button type="button" className="secondary" onClick={loadDeals}>
+        {!wantDeals && (
+          <button type="button" className="secondary" onClick={() => setWantDeals(true)}>
             Check deals
           </button>
         )}
-        {dealsError && <Notice tone="error">Couldn't check deals: {dealsError}</Notice>}
-        {deals && deals.deals.length === 0 && <p className="muted">No current deals on this product.</p>}
-        {deals && deals.deals.length > 0 && (
-          <Table label="Deals">
-            <thead>
-              <tr>
-                <th scope="col">Banner</th>
-                <th scope="col">Deal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deals.deals.slice(0, 100).map((d, i) => (
-                <tr key={i}>
-                  <td dir="auto">{String(d.banner ?? '')}</td>
-                  <td dir="auto">{String(d.description ?? d.text ?? '')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+        {deals.loading && <Loading what="deals" slow="Each banner is checked." />}
+        {deals.error && <Failed what="deals" error={deals.error} retry={deals.retry} />}
+        {deals.data && (
+          <DataTable<Json>
+            label="Deals"
+            rows={deals.data.deals}
+            empty="No current deals on this product."
+            rowKey={(_, i) => String(i)}
+            columns={[
+              { header: 'Banner', dir: 'auto', search: true, value: (d) => String(d.banner ?? ''), render: (d) => String(d.banner ?? '') },
+              { header: 'Deal', dir: 'auto', search: true, value: (d) => String(d.description ?? d.text ?? ''), render: (d) => String(d.description ?? d.text ?? '') },
+            ]}
+          />
         )}
       </Section>
 
       <Section title="Every store" note="Sorted by price. Open a store to see its shelf and how this price ranks.">
-        <Table label="Every store">
-          <thead>
-            <tr>
-              <th scope="col" className="num">Price</th>
-              <th scope="col">Store</th>
-              <th scope="col">Banner</th>
-              <th scope="col">Town</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.stores.slice(0, 500).map((s) => (
-              <tr key={s.store_id}>
-                <td className="num">{money(s.price)}</td>
-                <td dir="auto">
-                  <Link to={`/stores/${encodeURIComponent(s.store_id)}?barcode=${data.barcode}`}>{s.store_name}</Link>
-                </td>
-                <td dir="auto">{s.banner}</td>
-                <td dir="auto">{s.city_en || s.city_key}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-        {data.stores.length > 500 && <p className="muted small">Showing the cheapest 500 of {count(data.stores.length)} stores.</p>}
+        <DataTable<ProductStore>
+          label="Every store"
+          rows={data.stores}
+          rowKey={(s) => s.store_id}
+          sort={[0, 'asc']}
+          columns={[
+            { header: 'Price', num: true, value: (s) => s.price, render: (s) => money(s.price) },
+            { header: 'Store', dir: 'auto', search: true, value: (s) => s.store_name, render: (s) => <Link to={`/stores/${encodeURIComponent(s.store_id)}?barcode=${data.barcode}`}>{s.store_name}</Link> },
+            { header: 'Banner', dir: 'auto', search: true, value: (s) => s.banner, render: (s) => s.banner },
+            { header: 'Town', dir: 'auto', search: true, value: (s) => s.city_en || s.city_key, render: (s) => s.city_en || s.city_key },
+          ]}
+        />
       </Section>
     </article>
   )

@@ -47,7 +47,8 @@ export default function LocationPicker({ places, value, onPick }: { places: Plac
           setActive(0)
           setOpen(true)
         }}
-        onFocus={() => setOpen(true)}
+        // Open only once something is typed or the arrows are used, so the list never covers the page by itself.
+        onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={keys}
       />
@@ -55,6 +56,7 @@ export default function LocationPicker({ places, value, onPick }: { places: Plac
         <ul className="place-options" id={`${id}-list`} role="listbox" aria-label="Places">
           {options.map((p, i) => (
             <li
+              ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
               key={p.kind === 'town' ? p.area_id : `h${p.hood}`}
               id={`${id}-${i}`}
               role="option"
@@ -73,6 +75,9 @@ export default function LocationPicker({ places, value, onPick }: { places: Plac
             </li>
           ))}
         </ul>
+      )}
+      {open && text.trim() !== '' && options.length === 0 && (
+        <p className="muted small" role="status">{places.length === 0 ? 'The list of places is not available.' : 'No town or neighbourhood matches.'}</p>
       )}
       <p className="place-current">
         <span>

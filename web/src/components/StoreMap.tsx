@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
-import { api, count } from '../api'
+import { api, count, type StoreFilters } from '../api'
 import { countColor } from '../geo'
+import { useAsync } from '../lib/useAsync'
+import { Failed, Loading } from './ui'
 import MapView from './MapView'
-
-type Filters = { town?: string; brand?: string; q?: string }
 
 // Store points for a set of filters, optionally with the town and neighbourhood shading.
 export default function StoreMap({
@@ -13,45 +12,22 @@ export default function StoreMap({
   height,
 }: {
   label: string
-  filters?: Filters
+  filters?: StoreFilters
   areas?: boolean
   height?: number
 }) {
-  const [points, setPoints] = useState<{ lat: number; lon: number; banner: string; id: string }[] | null>(null)
-  const [counts, setCounts] = useState<{ area_id: string; stores: number }[] | null>(null)
-  const [max, setMax] = useState(1)
-  const [error, setError] = useState<string | null>(null)
   const key = JSON.stringify(filters)
+  const stores = useAsync(key, () => api.mapStores(filters))
+  const counts = useAsync(areas ? key : null, () => api.mapAreas(filters))
 
-  useEffect(() => {
-    let live = true
-    setError(null)
-    const f = JSON.parse(key) as Filters
-    api
-      .mapStores(f)
-      .then((d) => live && setPoints(d.points.map((p) => ({ lat: p.lat, lon: p.lon, banner: p.banner, id: p.id }))))
-      .catch((e: Error) => live && setError(e.message))
-    if (areas) {
-      api
-        .mapAreas(f)
-        .then((d) => {
-          if (!live) return
-          setCounts(d.areas)
-          setMax(Math.max(1, d.max))
-        })
-        .catch(() => live && setCounts([]))
-    }
-    return () => {
-      live = false
-    }
-  }, [key, areas])
-
-  if (error) return <p className="notice error">Couldn't load the map: {error}</p>
-  if (!points) return <p className="muted">Loading map…</p>
+  if (stores.error) return <Failed what="the map" error={stores.error} retry={stores.retry} />
+  if (!stores.data) return <Loading what="the map" />
+  const points = stores.data.points
+  const max = Math.max(1, counts.data?.max ?? 1)
 
   const fills: Record<string, string> = {}
   const note: Record<string, string> = {}
-  for (const c of counts ?? []) {
+  for (const c of counts.data?.areas ?? []) {
     fills[c.area_id] = countColor(c.stores / max)
     note[c.area_id] = `${count(c.stores)} store${c.stores === 1 ? '' : 's'}`
   }

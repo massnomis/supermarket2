@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { Line, Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, money, count, type Json } from '../api'
-
-type Tab = 'shelf' | 'staples' | 'tzrifin'
+import { Failed, Line, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import Choice from '../components/Choice'
+import { useAsync } from '../lib/useAsync'
+import { useParam } from '../lib/useParam'
+import { api, money, count, type Json } from '../api'
 
 export default function History() {
-  const [tab, setTab] = useState<Tab>('shelf')
+  const [tab, setTab] = useParam('source', 'shelf')
   return (
     <>
       <h1 className="page-title">Price history</h1>
@@ -14,20 +16,7 @@ export default function History() {
         Shelf prices over time from the files every food chain publishes, as collected by over.org.il, plus longer-term
         wholesale and staple series.
       </p>
-      <fieldset className="segmented">
-        <legend className="visually-hidden">Source</legend>
-        {(
-          [
-            ['shelf', 'Supermarket shelf'],
-            ['tzrifin', 'Tzrifin wholesale'],
-            ['staples', 'Staples'],
-          ] as [Tab, string][]
-        ).map(([value, label]) => (
-          <label key={value}>
-            <input type="radio" name="source" checked={tab === value} onChange={() => setTab(value)} /> {label}
-          </label>
-        ))}
-      </fieldset>
+      <Choice label="Source" name="source" value={tab} onChange={setTab} options={[['shelf', 'Supermarket shelf'], ['tzrifin', 'Tzrifin wholesale'], ['staples', 'Staples']]} />
       {tab === 'shelf' && <ShelfTab />}
       {tab === 'staples' && <StaplesTab />}
       {tab === 'tzrifin' && (
@@ -43,43 +32,18 @@ export default function History() {
 }
 
 function ShelfTab() {
+  const [code, setCode] = useParam('code')
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
-  const [items, setItems] = useState<{ item_code: string; names: string[] }[]>([])
-  const [code, setCode] = useState<string | null>(null)
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.shelfHistory>> | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const id = setTimeout(() => setQuery(q.trim()), 350)
     return () => clearTimeout(id)
   }, [q])
 
-  useEffect(() => {
-    if (query.length < 2) return
-    let live = true
-    api
-      .shelfSearch(query)
-      .then((d) => live && setItems(d.items as { item_code: string; names: string[] }[]))
-      .catch((e: ApiError) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [query])
-
-  useEffect(() => {
-    if (!code) return
-    let live = true
-    setData(null)
-    setError(null)
-    api
-      .shelfHistory(code)
-      .then((d) => live && setData(d))
-      .catch((e: ApiError) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [code])
+  const search = useAsync(query.length >= 2 ? query : null, () => api.shelfSearch(query))
+  const items = (search.data?.items ?? []) as { item_code: string; names: string[] }[]
+  const history = useAsync(code || null, () => api.shelfHistory(code))
 
   return (
     <>
@@ -90,6 +54,9 @@ function ShelfTab() {
             <input type="search" dir="auto" value={q} onChange={(e) => setQ(e.target.value)} placeholder="חלב תנובה 3%" />
           </label>
         </div>
+        {search.loading && <Loading what="matches" />}
+        {search.error && <Failed what="matches" error={search.error} retry={search.retry} />}
+        {search.data && items.length === 0 && <p className="empty">No product with that name in the history records.</p>}
         {items.length > 0 && (
           <ul className="plain">
             {items.slice(0, 12).map((it) => (
@@ -102,9 +69,9 @@ function ShelfTab() {
           </ul>
         )}
       </Section>
-      {error && <Notice tone="error">{error}</Notice>}
-      {code && !data && !error && <Loading what="every chain's price history (the first look can take a minute)" />}
-      {data && <ShelfDetail data={data} />}
+      {history.error && <Failed what="this price history" error={history.error} retry={history.retry} />}
+      {history.loading && <Loading what="every chain's price history" slow="The first look at a product can take a minute." />}
+      {history.data && <ShelfDetail data={history.data} />}
     </>
   )
 }
@@ -116,28 +83,18 @@ function ShelfDetail({ data }: { data: Awaited<ReturnType<typeof api.shelfHistor
       {data.truncated && <Notice>over.org.il returned a partial history for this product.</Notice>}
       {data.record_start && <p className="muted small">Record starts {data.record_start}.</p>}
       <Section title="Current shelf price by chain">
-        <Table label="Current prices by chain">
-          <thead>
-            <tr>
-              <th scope="col">Chain</th>
-              <th scope="col" className="num">Stores</th>
-              <th scope="col" className="num">Cheapest</th>
-              <th scope="col" className="num">Typical</th>
-              <th scope="col" className="num">Dearest</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.current.map((c, i) => (
-              <tr key={`${String(c.chain_name)}-${i}`}>
-                <th scope="row" dir="auto">{String(c.chain_name)}</th>
-                <td className="num">{count(Number(c.stores))}</td>
-                <td className="num">{money(Number(c.min))}</td>
-                <td className="num">{money(Number(c.median))}</td>
-                <td className="num">{money(Number(c.max))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Json>
+          label="Current prices by chain"
+          rows={data.current}
+          rowKey={(c, i) => `${String(c.chain_name)}-${i}`}
+          columns={[
+            { header: 'Chain', dir: 'auto', search: true, value: (c) => String(c.chain_name), render: (c) => String(c.chain_name) },
+            { header: 'Stores', num: true, value: (c) => Number(c.stores), render: (c) => count(Number(c.stores)) },
+            { header: 'Cheapest', num: true, value: (c) => Number(c.min), render: (c) => money(Number(c.min)) },
+            { header: 'Typical', num: true, value: (c) => Number(c.median), render: (c) => money(Number(c.median)) },
+            { header: 'Dearest', num: true, value: (c) => Number(c.max), render: (c) => money(Number(c.max)) },
+          ]}
+        />
       </Section>
       {chains.length > 0 && (
         <Section title="Price over time" note="Each chain's cheapest store price, step by step.">
@@ -157,24 +114,17 @@ function ShelfDetail({ data }: { data: Awaited<ReturnType<typeof api.shelfHistor
       )}
       {data.promotions.length > 0 && (
         <Section title="Promotions">
-          <Table label="Promotions">
-            <thead>
-              <tr>
-                <th scope="col">Chain</th>
-                <th scope="col">Deal</th>
-                <th scope="col" className="num">Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.promotions.slice(0, 50).map((p: Json, i: number) => (
-                <tr key={i}>
-                  <td dir="auto">{String(p.chain_name ?? p.chain ?? '')}</td>
-                  <td dir="auto">{String(p.description ?? '')}</td>
-                  <td className="num">{money(Number(p.discounted_price))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DataTable<Json>
+            label="Promotions"
+            rows={data.promotions}
+            rowKey={(_, i) => String(i)}
+            pageSize={25}
+            columns={[
+              { header: 'Chain', dir: 'auto', search: true, value: (p) => String(p.chain_name ?? p.chain ?? ''), render: (p) => String(p.chain_name ?? p.chain ?? '') },
+              { header: 'Deal', dir: 'auto', search: true, value: (p) => String(p.description ?? ''), render: (p) => String(p.description ?? '') },
+              { header: 'Price', num: true, value: (p) => Number(p.discounted_price), render: (p) => money(Number(p.discounted_price)) },
+            ]}
+          />
         </Section>
       )}
     </>
@@ -182,31 +132,12 @@ function ShelfDetail({ data }: { data: Awaited<ReturnType<typeof api.shelfHistor
 }
 
 function StaplesTab() {
-  const [items, setItems] = useState<{ barcode: string; label: string; emoji: string }[]>([])
-  const [bc, setBc] = useState<string | null>(null)
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.stapleHistory>> | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    api.staples().then((d) => {
-      setItems(d.items)
-      setBc(d.items[0]?.barcode ?? null)
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!bc) return
-    let live = true
-    setData(null)
-    setError(null)
-    api
-      .stapleHistory(bc)
-      .then((d) => live && setData(d))
-      .catch((e: ApiError) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [bc])
+  const [picked, setBc] = useParam('staple')
+  const list = useAsync('staples', api.staples)
+  const items = list.data?.items ?? []
+  const bc = picked || items[0]?.barcode || ''
+  const series = useAsync(bc || null, () => api.stapleHistory(bc))
+  const data = series.data
 
   return (
     <>
@@ -214,7 +145,7 @@ function StaplesTab() {
         <div className="controls">
           <label>
             Staple
-            <select value={bc ?? ''} onChange={(e) => setBc(e.target.value)}>
+            <select value={bc} onChange={(e) => setBc(e.target.value)}>
               {items.map((i) => (
                 <option key={i.barcode} value={i.barcode}>
                   {i.emoji} {i.label}
@@ -224,8 +155,9 @@ function StaplesTab() {
           </label>
         </div>
       </Section>
-      {error && <Notice tone="error">{error}</Notice>}
-      {bc && !data && !error && <Loading what="this staple's history" />}
+      {list.error && <Failed what="the staples list" error={list.error} retry={list.retry} />}
+      {series.error && <Failed what="this staple" error={series.error} retry={series.retry} />}
+      {series.loading && <Loading what="this staple's history" />}
       {data && (
         <>
           <Stats>

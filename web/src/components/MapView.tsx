@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import {
   HOOD_ZOOM, SCALE, boundsOf, boxOfPoints, featureBox, featurePath, fitView, loadOutlines, localX, localY, lonLatBox,
   osmTiles, overlaps, pad, panView, project, visibleBox, zoomOf, zoomView, type Geo, type View,
@@ -153,6 +153,17 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
     if (e.detail < 2) timer.current = window.setTimeout(act, 250)
   }
 
+  // Arrow keys move, + and - zoom, 0 goes back: the same things the mouse does.
+  const keys = (e: KeyboardEvent) => {
+    const moves: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }
+    if (moves[e.key]) change((v) => panView(v, ...moves[e.key]))
+    else if (e.key === '+' || e.key === '=') change((v) => zoomView(v, 2))
+    else if (e.key === '-') change((v) => zoomView(v, 0.5))
+    else if (e.key === '0') setMoved(null)
+    else return
+    e.preventDefault()
+  }
+
   const zoom = zoomOf(view.upp)
   const close = tiles && zoom >= HOOD_ZOOM
 
@@ -184,8 +195,10 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
           viewBox={`${localX(box.minX)} ${localY(box.minY)} ${width * u} ${height * u}`}
           preserveAspectRatio="xMidYMid meet"
           style={{ height }}
-          role="img"
-          aria-label={`${label}. ${shown} point${shown === 1 ? '' : 's'}.`}
+          role={onAreaClick || dots.some((d) => d.href) ? 'group' : 'img'}
+          aria-label={`${label}. ${shown} point${shown === 1 ? '' : 's'}. Arrow keys move, plus and minus zoom, zero resets.`}
+          tabIndex={0}
+          onKeyDown={keys}
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
           onPointerUp={pointerUp}
@@ -277,7 +290,7 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
             © OpenStreetMap contributors
           </a>
         )}
-        <span className="muted small">Scroll, pinch or double-click to zoom; drag to move. Hover for names.</span>
+        <span className="muted small">Scroll, pinch or double-click to zoom; drag to move. Hover for names. The tables on this page hold the same figures.</span>
       </figcaption>
     </figure>
   )

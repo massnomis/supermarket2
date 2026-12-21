@@ -1,18 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
-import { api, ApiError, count, when } from '../api'
-
-type Data = Awaited<ReturnType<typeof api.pipeline>>
+import { Failed, Loading, Notice, Section, Stat, Stats } from '../components/ui'
+import DataTable from '../components/DataTable'
+import { useAsync } from '../lib/useAsync'
+import { api, count, when, type Feed, type Json } from '../api'
 
 export default function Pipeline() {
-  const [data, setData] = useState<Data | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data, error, retry } = useAsync('pipeline', api.pipeline)
 
-  useEffect(() => {
-    api.pipeline().then(setData).catch((e: ApiError) => setError(e.message))
-  }, [])
-
-  if (error) return <Notice tone="error">Couldn't load the pipeline status: {error}</Notice>
+  if (error) return <Failed what="the pipeline status" error={error} retry={retry} />
   if (!data) return <Loading what="pipeline status" />
 
   return (
@@ -39,51 +33,32 @@ export default function Pipeline() {
       ))}
       {data.stale.length > 0 && (
         <Section title={`Stale feeds: no new file for over ${data.live_days} days`} note="Left out of the headline counts, comparisons and deals.">
-          <Table label="Stale feeds">
-            <thead>
-              <tr>
-                <th scope="col">Feed</th>
-                <th scope="col" className="num">Days since newest file</th>
-                <th scope="col">Newest file</th>
-                <th scope="col" className="num">Stores</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.stale.map((f, i) => (
-                <tr key={`${String(f.banner)}-${i}`}>
-                  <th scope="row" dir="auto">{String(f.banner)}</th>
-                  <td className="num">{f.hours === null ? '—' : Math.round(Number(f.hours) / 24)}</td>
-                  <td className="small">{when(f.last_update as string | null)}</td>
-                  <td className="num">{count(Number(f.stores))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DataTable<Json>
+            label="Stale feeds"
+            rows={data.stale}
+            rowKey={(f, i) => `${String(f.banner)}-${i}`}
+            columns={[
+              { header: 'Feed', dir: 'auto', search: true, value: (f) => String(f.banner), render: (f) => String(f.banner) },
+              { header: 'Days since newest file', num: true, value: (f) => (f.hours === null ? null : Number(f.hours)), render: (f) => (f.hours === null ? '—' : Math.round(Number(f.hours) / 24)) },
+              { header: 'Newest file', value: (f) => String(f.last_update ?? ''), render: (f) => <span className="small">{when(f.last_update as string | null)}</span> },
+              { header: 'Stores', num: true, value: (f) => Number(f.stores), render: (f) => count(Number(f.stores)) },
+            ]}
+          />
         </Section>
       )}
       <Section title="All feeds">
-        <Table label="All feeds">
-          <thead>
-            <tr>
-              <th scope="col">Feed</th>
-              <th scope="col">Status</th>
-              <th scope="col" className="num">Hours since newest file</th>
-              <th scope="col">Newest file</th>
-              <th scope="col" className="num">Stores</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.feeds.map((f, i) => (
-              <tr key={`${f.banner}-${i}`}>
-                <th scope="row" dir="auto">{f.banner}</th>
-                <td>{f.status}</td>
-                <td className="num">{f.hours === null ? '—' : f.hours.toFixed(1)}</td>
-                <td className="small">{when(f.last_update)}</td>
-                <td className="num">{count(f.stores)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <DataTable<Feed>
+          label="All feeds"
+          rows={data.feeds}
+          rowKey={(f, i) => `${f.banner}-${i}`}
+          columns={[
+            { header: 'Feed', dir: 'auto', search: true, value: (f) => f.banner, render: (f) => f.banner },
+            { header: 'Status', search: true, value: (f) => f.status, render: (f) => f.status },
+            { header: 'Hours since newest file', num: true, value: (f) => f.hours, render: (f) => (f.hours === null ? '—' : f.hours.toFixed(1)) },
+            { header: 'Newest file', value: (f) => f.last_update, render: (f) => <span className="small">{when(f.last_update)}</span> },
+            { header: 'Stores', num: true, value: (f) => f.stores, render: (f) => count(f.stores) },
+          ]}
+        />
       </Section>
     </>
   )

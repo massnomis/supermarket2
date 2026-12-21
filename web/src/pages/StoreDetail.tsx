@@ -1,31 +1,15 @@
-import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { Loading, Notice, Stat, Stats } from '../components/ui'
-import { api, ApiError, money, count } from '../api'
+import { Failed, Loading, Notice, Stat, Stats } from '../components/ui'
+import { useAsync } from '../lib/useAsync'
+import { api, money, count } from '../api'
 
-type Price = Awaited<ReturnType<typeof api.storePrice>>
 type TownStore = { banner: string; store: string } | null
 
 export default function StoreDetail() {
   const { storeId = '' } = useParams()
   const [params] = useSearchParams()
   const barcode = params.get('barcode') ?? ''
-  const [price, setPrice] = useState<Price | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!barcode) return
-    let live = true
-    setPrice(null)
-    setError(null)
-    api
-      .storePrice(storeId, barcode)
-      .then((d) => live && setPrice(d))
-      .catch((e: ApiError) => live && setError(e.message))
-    return () => {
-      live = false
-    }
-  }, [storeId, barcode])
+  const { data: price, error, loading, retry } = useAsync(barcode ? `${storeId}/${barcode}` : null, () => api.storePrice(storeId, barcode))
 
   const town = price?.town_cheapest_store as TownStore | undefined
   const townHint = town ? `${town.banner}, ${town.store}` : undefined
@@ -40,8 +24,8 @@ export default function StoreDetail() {
           <Link to="/search">search for a product</Link> first.
         </p>
       )}
-      {barcode && error && <Notice tone="error">Couldn't load this price: {error}</Notice>}
-      {barcode && !price && !error && <Loading what="this store's price" />}
+      {error && <Failed what="this price" error={error} retry={retry} />}
+      {loading && <Loading what="this store's price" />}
       {price && !price.found && (
         <Notice>This store doesn't publish a current price for that product.</Notice>
       )}

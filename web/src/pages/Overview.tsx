@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import SearchBox from '../components/SearchBox'
-import { Loading, Notice, Stat, Stats } from '../components/ui'
-import { api, count, type Overview as OverviewData } from '../api'
+import { Failed, Loading, Stat, Stats } from '../components/ui'
+import PlaceBar from '../components/PlaceBar'
+import { useAsync } from '../lib/useAsync'
+import { usePlaceParam } from '../lib/place'
+import { api, count } from '../api'
 import StoreMap from '../components/StoreMap'
 
 const examples = [
@@ -13,17 +15,16 @@ const examples = [
 ]
 
 export default function Overview() {
-  const [data, setData] = useState<OverviewData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    api.overview().then(setData).catch((e: Error) => setError(e.message))
-  }, [])
+  const { data, error, loading, retry } = useAsync('overview', api.overview)
+  const { area, hood } = usePlaceParam()
+  const here = new URLSearchParams()
+  if (area) here.set('area', area)
+  if (hood !== null) here.set('hood', String(hood))
+  const at = here.size ? `?${here}` : ''
 
   return (
     <>
       <section className="hero">
-        <p className="eyebrow">Israel's grocery prices, in the open</p>
         <h1>What things cost, and where it's cheapest.</h1>
         <p className="lede">
           Every Israeli food chain publishes its prices every day. This turns those files into answers: one product,
@@ -39,8 +40,17 @@ export default function Overview() {
         </ul>
       </section>
 
-      {error && <Notice tone="error">Couldn't load coverage right now ({error}). Search still works.</Notice>}
-      {!data && !error && <Loading what="coverage" />}
+      <section className="section" aria-label="Shop near you">
+        <PlaceBar />
+        <p className="shortcuts">
+          <Link to={`/deals${at}`}>Deals here</Link>
+          <Link to={`/basket${at}`}>Price a basket here</Link>
+          <Link to={`/stores${at}`}>Stores here</Link>
+        </p>
+      </section>
+
+      {error && <Failed what="coverage figures" error={error} retry={retry} />}
+      {loading && <Loading what="coverage" />}
       {data && (
         <Stats>
           <Stat label="Chains" value={count(data.chains)} hint={`${data.live_chains} publishing in the last ${data.live_days} days`} />

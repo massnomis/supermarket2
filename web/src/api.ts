@@ -1,4 +1,5 @@
 // Typed calls to the supermarket2 API. Every value rendered is plain data; React escapes it.
+import { normalizeBasket } from './lib/basket'
 
 export type Json = Record<string, unknown>
 
@@ -10,8 +11,13 @@ export class ApiError extends Error {
   }
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const r = await fetch(path, { headers: { Accept: 'application/json' } })
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let r: Response
+  try {
+    r = await fetch(path, init)
+  } catch {
+    throw new ApiError(0, 'The server did not answer. Check your connection and try again.')
+  }
   if (!r.ok) {
     let detail = `HTTP ${r.status}`
     try {
@@ -24,6 +30,8 @@ async function getJson<T>(path: string): Promise<T> {
   }
   return (await r.json()) as T
 }
+
+const getJson = <T,>(path: string) => request<T>(path, { headers: { Accept: 'application/json' } })
 
 export type Overview = {
   chains: number
@@ -67,7 +75,14 @@ export type Product = {
   stores: ProductStore[]
 }
 
+export type DealFilters = { minOff: number; kind: string; area: string | null; hood: number | null; q: string; sort: string; maxAge: string; offset: number; limit: number }
+
 export type Deal = {
+  store_id: string
+  dot_lat?: number | null
+  dot_lon?: number | null
+  lat?: number | null
+  lon?: number | null
   barcode: string
   name: string
   name_en: string
@@ -146,10 +161,25 @@ export type StoreRow = {
 
 export type WholesaleItem = { product_id: number; item: string; variety: string; grade: string; basis: string; price: number; change: number; vs_year: number; name: string; key: string; category: string }
 
+export type StoreFilters = { town?: string; brand?: string; q?: string; area?: string | null; hood?: number | null }
+
+function storeQuery(f: StoreFilters): URLSearchParams {
+  const qs = new URLSearchParams()
+  if (f.town) qs.set('town', f.town)
+  if (f.brand) qs.set('brand', f.brand)
+  if (f.q) qs.set('q', f.q)
+  if (f.area) qs.set('area', f.area)
+  if (f.hood !== null && f.hood !== undefined) qs.set('hood', String(f.hood))
+  return qs
+}
+
 export const api = {
   overview: () => getJson<Overview>('/api/overview'),
-  search: (q: string) =>
-    getJson<{ query: string; count: number; results: SearchItem[] }>(`/api/search?q=${encodeURIComponent(q)}`),
+  // `offset` comes back only from servers that can page; older ones always send the first 60.
+  search: (q: string, offset = 0) =>
+    getJson<{ query: string; count: number; offset?: number; results: SearchItem[] }>(
+      `/api/search?q=${encodeURIComponent(q)}${offset ? `&offset=${offset}` : ''}`,
+    ),
   product: (barcode: string) => getJson<Product>(`/api/products/${encodeURIComponent(barcode)}`),
   productDeals: (barcode: string) =>
     getJson<{ deals: Json[] }>(`/api/products/${encodeURIComponent(barcode)}/deals`),
@@ -158,10 +188,15 @@ export const api = {
   index: (minStores: number) =>
     getJson<{ count: number; rows: IndexRow[] }>(`/api/index?min_stores=${minStores}`),
   places: () => getJson<{ places: Place[] }>('/api/places'),
-  deals: (minOff: number, kind: string, area: string | null = null, hood: number | null = null) =>
-    getJson<{ count: number; deals: Deal[]; banner_deals: Json[]; promos: Json[] }>(
-      `/api/deals?min_off=${minOff}&kind=${kind}${area ? `&area=${encodeURIComponent(area)}` : ''}${hood !== null ? `&hood=${hood}` : ''}`,
-    ),
+  deals: (f: DealFilters) => {
+    const qs = new URLSearchParams({ min_off: String(f.minOff), kind: f.kind, limit: String(f.limit), offset: String(f.offset) })
+    if (f.area) qs.set('area', f.area)
+    if (f.hood !== null) qs.set('hood', String(f.hood))
+    if (f.q) qs.set('q', f.q)
+    if (f.sort) qs.set('sort', f.sort)
+    if (f.maxAge) qs.set('max_age_days', f.maxAge)
+    return getJson<{ count: number; offset?: number; deals: Deal[] }>(`/api/deals?${qs.toString()}`)
+  },
   brands: () => getJson<{ count: number; live_days: number; brands: Brand[] }>('/api/brands'),
   brand: (name: string) =>
     getJson<{
@@ -177,12 +212,11 @@ export const api = {
       staples_index: IndexRow[]
       warnings: string[]
     }>(`/api/brands/${encodeURIComponent(name)}`),
-  stores: (params: { town?: string; brand?: string; q?: string }) => {
-    const qs = new URLSearchParams()
-    if (params.town) qs.set('town', params.town)
-    if (params.brand) qs.set('brand', params.brand)
-    if (params.q) qs.set('q', params.q)
+  stores: (params: StoreFilters) => {
+    const qs = storeQuery(params)
     return getJson<{
+      // Present when the server could limit the list to the chosen place.
+      placed?: boolean
       count: number
       towns_count: number
       chains_count: number
@@ -199,6 +233,9 @@ export const api = {
       aisles: { key: string; label: string }[]
       products_count: number
       min_products?: number
+      generated_at?: string
+      refreshing?: boolean
+      partial?: boolean
       banners: Json[]
       products: Json[]
       towns: Json[]
@@ -283,37 +320,11 @@ export const api = {
     area?: string | null,
     hood?: number | null,
   ) =>
-    fetch('/api/basket', {
+    request<unknown>('/api/basket', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ items, area: area ?? null, hood: hood ?? null }),
-    }).then(async (r) => {
-      if (!r.ok) {
-        let detail = `HTTP ${r.status}`
-        try {
-          const body = (await r.json()) as { detail?: unknown }
-          if (typeof body.detail === 'string') detail = body.detail
-        } catch {
-          /* keep status */
-        }
-        throw new ApiError(r.status, detail)
-      }
-      return r.json() as Promise<{
-        items: Json[]
-        typical_total: number
-        missing_barcodes: number[]
-        stores: Json[]
-        banners: Json[]
-        pairs: Json[]
-        areas: Json[]
-        area: string | null
-        area_stores: Json[]
-        hoods: Json[]
-        all_hoods: Json[]
-        hood: number | null
-        hood_stores: Json[]
-      }>
-    }),
+    }).then(normalizeBasket),
   shelfSearch: (q: string) =>
     getJson<{ query: string; items: Json[] }>(`/api/history/shelf/search?q=${encodeURIComponent(q)}`),
   shelfHistory: (code: string) =>
@@ -330,20 +341,14 @@ export const api = {
     getJson<{ barcode: string; points: Json[]; stores_now: number; error: string | null }>(
       `/api/history/staples/${encodeURIComponent(barcode)}`,
     ),
-  mapStores: (f: { town?: string; brand?: string; q?: string }) => {
-    const qs = new URLSearchParams()
-    if (f.town) qs.set('town', f.town)
-    if (f.brand) qs.set('brand', f.brand)
-    if (f.q) qs.set('q', f.q)
+  mapStores: (f: StoreFilters) => {
+    const qs = storeQuery(f)
     return getJson<{ count: number; points: { id: string; lat: number; lon: number; banner: string; brand: string }[] }>(
       `/api/map/stores?${qs.toString()}`,
     )
   },
-  mapAreas: (f: { town?: string; brand?: string; q?: string }) => {
-    const qs = new URLSearchParams()
-    if (f.town) qs.set('town', f.town)
-    if (f.brand) qs.set('brand', f.brand)
-    if (f.q) qs.set('q', f.q)
+  mapAreas: (f: StoreFilters) => {
+    const qs = storeQuery(f)
     return getJson<{ max: number; areas: { area_id: string; stores: number }[] }>(`/api/map/areas?${qs.toString()}`)
   },
   pipeline: () =>
