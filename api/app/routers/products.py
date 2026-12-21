@@ -21,16 +21,20 @@ def _barcode(raw: str) -> int:
 
 
 @router.get("/search")
-def search(q: str = Query(min_length=2, max_length=80)) -> dict:
+def search(
+    q: str = Query(min_length=2, max_length=80),
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(60, ge=1, le=200),
+) -> dict:
     term = q.strip()
     if BARCODE.match(term):
         raise HTTPException(status_code=400, detail="Search by name; barcodes open directly.")
     with upstream():
         found = D.search_products(term)
-    results = records(found.head(60), ["barcode", "name", "manufacturer", "feeds"])
+    results = records(found.iloc[offset : offset + limit], ["barcode", "name", "manufacturer", "feeds"])
     for row in results:
         row["barcode"] = str(row["barcode"])
-    return {"query": term, "count": len(found), "results": results}
+    return {"query": term, "count": len(found), "offset": offset, "results": results}
 
 
 @router.get("/products/{barcode}")

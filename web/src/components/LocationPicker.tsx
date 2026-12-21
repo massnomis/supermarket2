@@ -40,7 +40,7 @@ export default function LocationPicker({ places, value, onPick }: { places: Plac
         aria-activedescendant={options[active] ? `${id}-${active}` : undefined}
         aria-autocomplete="list"
         autoComplete="off"
-        placeholder="Search a town or neighbourhood (English or עברית)"
+        placeholder="Town or neighbourhood"
         value={text}
         onChange={(e) => {
           setText(e.target.value)

@@ -12,7 +12,7 @@ import { useParam } from '../lib/useParam'
 import { ageDays, ageLabel } from '../lib/age'
 import { pointOf, priceColor } from '../geo'
 
-const PAGE = 100
+const PAGE = 300
 // A price set this long ago is flagged: the chain has not changed it since, but check before travelling.
 const OLD_DAYS = 30
 

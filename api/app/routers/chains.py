@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from ..bridge import data as D
 from ..bridge import config
 from ..errors import upstream, soft
 from ..frames import clean, records
-from ..logic.stores import filter_stores, live_stores
+from ..logic.stores import in_place, filter_stores, live_stores
 
 router = APIRouter(prefix="/api", tags=["chains"])
 
@@ -84,6 +84,8 @@ def stores(
     town: str | None = None,
     brand: str | None = None,
     q: str | None = None,
+    area: str | None = Query(None, max_length=40),
+    hood: int | None = Query(None, ge=0),
 ) -> dict:
     with upstream():
         all_stores = D.stores_df()
@@ -95,8 +97,9 @@ def stores(
         .reset_index()
         .sort_values("count", ascending=False)
     )
-    df = filter_stores(live, town, brand, q)
+    df = in_place(filter_stores(live, town, brand, q), all_stores, area, hood)
     return {
+        "placed": bool(area or hood is not None),
         "count": int(len(df)),
         "towns_count": int(df.loc[df["city"] != "", "city"].nunique()),
         "chains_count": int(df["brand"].nunique()),

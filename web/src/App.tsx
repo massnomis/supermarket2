@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import Assortment from './pages/Assortment'
 import Basket from './pages/Basket'
@@ -40,7 +40,7 @@ export default function App() {
           <Route path="/wholesale" element={<Wholesale />} />
           <Route path="/who-sells-what" element={<Assortment />} />
           <Route path="/pipeline" element={<Pipeline />} />
-          <Route path="*" element={<p className="notice">Page not found. <a href="/">Back to overview</a></p>} />
+          <Route path="*" element={<><h1 className="page-title">Page not found</h1><p className="notice">Nothing lives at this address. <Link to="/">Back to overview</Link></p></>} />
         </Routes>
       </Layout>
     </BrowserRouter>

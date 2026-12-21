@@ -25,7 +25,8 @@ export default function Meat() {
       </p>
       <Choice label="Aisle" name="aisle" value={aisle} onChange={setAisle} options={(data?.aisles ?? [{ key: 'beef', label: 'Beef' }, { key: 'cheese', label: 'Cheese' }]).map((a) => [a.key, a.label])} />
       {error && <Failed what="prices per kilo" error={error} retry={retry} />}
-      {loading && <Loading what="prices per kilo at every store" slow="The first load collects every product from every chain and can take over a minute. You can leave this page; the work carries on." />}
+      {error && <p className="muted small">A first load that times out keeps collecting on the server. Try again in a few minutes.</p>}
+      {loading && <Loading what="prices per kilo at every store" slow="The first load collects every product from every chain and can take several minutes. You can leave this page; the work carries on." />}
       {data && (data.refreshing || data.partial) && (
         <Notice>
           {data.partial ? 'Some products could not be priced, so this comparison is incomplete.' : 'Newer prices are being collected.'}

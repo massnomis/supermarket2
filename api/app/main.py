@@ -6,6 +6,9 @@ SUPERMARKETS_CACHE_DIR to the same cache folder the Streamlit app keeps current.
 
 from __future__ import annotations
 
+import os
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -16,7 +19,17 @@ from fastapi.responses import FileResponse, JSONResponse
 from .bridge import data  # noqa: F401  (loads the data layer; fails fast if misconfigured)
 from .routers import assortment, basket, chains, deals, exotic, history, index, maps, meat, overview, pipeline, products, season, wholesale
 
-app = FastAPI(title="supermarket2 API", version="0.2.0")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Opt-in: collect the slow meat and cheese answers at start-up instead of on the first visit.
+    if os.environ.get("SUPERMARKETS2_WARM") == "1":
+        threading.Thread(target=meat.warm, daemon=True, name="warm-meat").start()
+    yield
+
+
+app = FastAPI(title="supermarket2 API", version="0.3.0", lifespan=lifespan)
 # Compress JSON and the map outlines (about 0.5 MB raw) for clients that accept gzip.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(

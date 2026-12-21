@@ -13,7 +13,7 @@ from ..bridge import data as D
 from ..bridge import config
 from ..errors import upstream
 from ..logic import hoods, places
-from ..logic.stores import filter_stores, live_stores
+from ..logic.stores import in_place, filter_stores, live_stores
 
 router = APIRouter(prefix="/api", tags=["maps"])
 
@@ -37,9 +37,10 @@ def _point(row: Any) -> list[float] | None:
 
 
 @router.get("/map/stores")
-def map_stores(town: str | None = None, brand: str | None = None, q: str | None = None) -> dict:
+def map_stores(town: str | None = None, brand: str | None = None, q: str | None = None, area: str | None = None, hood: int | None = None) -> dict:
     with upstream():
-        stores = filter_stores(live_stores(D.stores_df()), town, brand, q)
+        all_stores = D.stores_df()
+        stores = in_place(filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood)
     points = []
     for _, row in stores.iterrows():
         xy = _point(row)
@@ -49,14 +50,15 @@ def map_stores(town: str | None = None, brand: str | None = None, q: str | None 
 
 
 @router.get("/map/areas")
-def map_areas(town: str | None = None, brand: str | None = None, q: str | None = None) -> dict:
+def map_areas(town: str | None = None, brand: str | None = None, q: str | None = None, area: str | None = None, hood: int | None = None) -> dict:
     with upstream():
-        stores = filter_stores(live_stores(D.stores_df()), town, brand, q)
+        all_stores = D.stores_df()
+        stores = in_place(filter_stores(live_stores(all_stores), town, brand, q), all_stores, area, hood)
     areas = []
     if not stores.empty:
-        for area, n in stores.groupby("area_id").size().items():
-            if isinstance(area, str) and area:  # missing areas are NaN, not strings
-                areas.append({"area_id": area, "stores": int(n)})
+        for area_id, n in stores.groupby("area_id").size().items():
+            if isinstance(area_id, str) and area_id:  # missing areas are NaN, not strings
+                areas.append({"area_id": area_id, "stores": int(n)})
     return {"max": max((a["stores"] for a in areas), default=0), "areas": areas}
 
 

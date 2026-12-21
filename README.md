@@ -56,26 +56,35 @@ visuals; the maps and some charts are not built yet (see "Not yet" below).
 | Shop & stores | Basket (`/basket`) | Done: list kept in the browser, store totals, banner totals, two-store split. Map not yet. |
 | Data | Pipeline (`/pipeline`) | Done: status, stale feeds, feeds table. Timeline charts are unavailable: the upstream returns 403 for them. |
 
+## Speed of Meat & cheese
+
+A cold build is mostly product-name searches upstream, which can take minutes. The API keeps each
+finished answer for 30 minutes, then serves it while rebuilding behind the reader; a failed or partial
+rebuild never replaces a complete answer. Two optional settings:
+
+- `SUPERMARKETS2_CACHE_DIR`: a folder of this app's own, so finished answers survive a restart (up to a day old).
+- `SUPERMARKETS2_WARM=1`: build both aisles at start-up (this calls the upstream at every start).
+
 ## Not yet
 
 - Maps use OpenStreetMap street tiles from tile.openstreetmap.org, so the browser contacts that host.
   OSM's tile policy asks for light use; a busy public site should switch to a tile provider or a proxy.
 - Charts that are still tables: staples and wholesale diverging bars, the season calendar, exotic trends.
-- Two-store basket split shows raw fields; it needs proper labels.
-- Testing: the API has stub-based tests (`api/tests`). The web app has no browser tests yet.
+- Testing: the API has stub-based tests (`api/tests`); the web tests cover map maths and the pure helpers,
+  not the components.
 
 ## API
 
 | Path | What it returns |
 | --- | --- |
 | `GET /api/overview` | Coverage counts and pipeline status |
-| `GET /api/search?q=` | Product name search |
+| `GET /api/search?q=&offset=&limit=` | Product name search, 60 at a time |
 | `GET /api/products/{barcode}` | Price per banner and store, typical price |
 | `GET /api/products/{barcode}/deals` | Current promotions for the product |
 | `GET /api/stores/{id}/price?barcode=` | One store's price for a product and its rank |
 | `GET /api/index?min_stores=` | Staples index per banner |
-| `GET /api/deals?min_off=&kind=` | Bargains, banner deals, promotions |
+| `GET /api/deals?min_off=&kind=&area=&hood=&q=&sort=&max_age_days=&offset=&limit=` | Bargains, banner deals, promotions |
 | `GET /api/brands`, `GET /api/brands/{brand}` | Chains and their banners, towns, index |
-| `GET /api/stores?town=&brand=&q=` | Store directory |
+| `GET /api/stores?town=&brand=&q=&area=&hood=` | Store directory |
 | `GET /api/pipeline` | Feed freshness and processing status |
 | `GET /api/health` | Liveness |
