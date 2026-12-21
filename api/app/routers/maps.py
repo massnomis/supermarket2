@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -11,7 +12,7 @@ from fastapi.responses import FileResponse
 from ..bridge import data as D
 from ..bridge import config
 from ..errors import upstream
-from ..logic import hoods
+from ..logic import hoods, places
 from ..logic.stores import filter_stores, live_stores
 
 router = APIRouter(prefix="/api", tags=["maps"])
@@ -57,6 +58,24 @@ def map_areas(town: str | None = None, brand: str | None = None, q: str | None =
             if isinstance(area, str) and area:  # missing areas are NaN, not strings
                 areas.append({"area_id": area, "stores": int(n)})
     return {"max": max((a["stores"] for a in areas), default=0), "areas": areas}
+
+
+def _area_features() -> list[dict]:
+    path = getattr(config, "AREAS_FILE", "")
+    if not path or not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)["features"]
+
+
+@router.get("/places")
+def places_list() -> dict:
+    """Towns and neighbourhoods for the location picker."""
+    with upstream():
+        stores = D.stores_df()
+    hood_of = hoods.store_hoods() if getattr(config, "CACHE_DIR", "") else {}
+    features = hoods.hood_features() if getattr(config, "CACHE_DIR", "") else []
+    return {"places": places.build_places(stores, _area_features(), features, hood_of)}
 
 
 @router.get("/geo/hoods")

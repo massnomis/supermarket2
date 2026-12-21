@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { Loading, Notice, Section, Stat, Stats, Table } from '../components/ui'
 import { api, ApiError, count, money, type Json } from '../api'
 import MapView from '../components/MapView'
+import LocationPicker from '../components/LocationPicker'
+import { findHood, findTown, usePlaces } from '../places'
 import { pointOf, priceColor } from '../geo'
 
 type BasketLine = { kind: 'product' | 'produce'; label: string; qty: number; barcodes: number[]; key?: string }
@@ -26,6 +28,8 @@ export default function Basket() {
   const [produce, setProduce] = useState<{ key: string; item: string }[]>([])
   const [result, setResult] = useState<Result | null>(null)
   const [area, setArea] = useState<string | null>(null)
+  const [hood, setHood] = useState<number | null>(null)
+  const places = usePlaces()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -67,7 +71,7 @@ export default function Basket() {
   }
 
   // Prices the basket at every store. With an area, the result also lists that town's stores.
-  const compare = (pick: string | null = area, pickHood: number | null = null) => {
+  const compare = (pick: string | null = area, pickHood: number | null = hood) => {
     setBusy(true)
     setError(null)
     api
@@ -75,9 +79,19 @@ export default function Basket() {
       .then((r) => {
         setResult(r)
         setArea(r.area)
+        setHood(r.hood)
       })
       .catch((e: ApiError) => setError(e.message))
       .finally(() => setBusy(false))
+  }
+
+  // The location picked at the top, on a map or in the lists under it: one state for all of them.
+  const stocked = useMemo(() => places.filter((p) => p.stores > 0), [places])
+  const place = (hood !== null ? findHood(places, hood) : area ? findTown(places, area) : undefined) ?? null
+  const choose = (pickArea: string | null, pickHood: number | null) => {
+    setArea(pickArea)
+    setHood(pickHood)
+    if (result && lines.length > 0) compare(pickArea, pickHood)
   }
 
   const totalItems = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines])
@@ -89,6 +103,8 @@ export default function Basket() {
         Build a shopping list and see what it costs at every store. Items you don't find at a store are estimated at the
         typical price, so stores that list less don't look cheaper by default.
       </p>
+
+      <LocationPicker places={stocked} value={place} onPick={(p) => choose(p?.area_id ?? null, p?.hood ?? null)} />
 
       <Section title="Add products">
         <div className="controls">
@@ -187,6 +203,10 @@ export default function Basket() {
           onPickArea={(id) => compare(id, null)}
           onPickHood={(h) => compare(area, h)}
           onPickHoodOf={(a, h) => compare(a, h)}
+          onPickHoodOnMap={(h) => {
+            const found = findHood(places, h)
+            if (found?.area_id) compare(found.area_id, h)
+          }}
         />
       )}
     </>
@@ -198,11 +218,13 @@ function Results({
   onPickArea,
   onPickHood,
   onPickHoodOf,
+  onPickHoodOnMap,
 }: {
   result: Result
   onPickArea: (area: string | null) => void
   onPickHood: (hood: number | null) => void
   onPickHoodOf: (area: string, hood: number) => void
+  onPickHoodOnMap: (hood: number) => void
 }) {
   const chosen = result.area ? result.areas.find((a) => String(a.area_id) === result.area) : undefined
   const chosenName = chosen ? String(chosen.city_en || chosen.city || result.area) : ''
@@ -266,6 +288,7 @@ function Results({
             areas={result.areas}
             selected={result.area}
             onPick={onPickArea}
+            onPickHoodOnMap={onPickHoodOnMap}
           />
         )}
       </Section>
@@ -379,7 +402,9 @@ function BasketMap({
   focusAreas,
   quiet,
   onPick,
+  onPickHoodOnMap,
 }: {
+  onPickHoodOnMap?: (hood: number) => void
   points: Json[]
   areas: Json[]
   selected: string | null
@@ -418,6 +443,7 @@ function BasketMap({
       fills={fills}
       areaNote={notes}
       selectedArea={selected}
+      onHoodClick={onPickHoodOnMap}
       onAreaClick={(id) => onPick(id === selected ? null : id)}
       dots={priced.map((x) => ({
         lat: x.p.lat,

@@ -85,6 +85,19 @@ export type Deal = {
   updated: string | null
 }
 
+// A town or neighbourhood that can be picked. `bbox` is [west, south, east, north].
+export type Place = {
+  kind: 'town' | 'hood'
+  area_id: string | null
+  hood: number | null
+  name: string
+  name_he: string
+  town: string
+  town_en: string
+  stores: number
+  bbox: number[]
+}
+
 export type IndexRow = {
   banner: string
   brand: string
@@ -144,9 +157,10 @@ export const api = {
     getJson<Json>(`/api/stores/${encodeURIComponent(storeId)}/price?barcode=${encodeURIComponent(barcode)}`),
   index: (minStores: number) =>
     getJson<{ count: number; rows: IndexRow[] }>(`/api/index?min_stores=${minStores}`),
-  deals: (minOff: number, kind: string) =>
+  places: () => getJson<{ places: Place[] }>('/api/places'),
+  deals: (minOff: number, kind: string, area: string | null = null, hood: number | null = null) =>
     getJson<{ count: number; deals: Deal[]; banner_deals: Json[]; promos: Json[] }>(
-      `/api/deals?min_off=${minOff}&kind=${kind}`,
+      `/api/deals?min_off=${minOff}&kind=${kind}${area ? `&area=${encodeURIComponent(area)}` : ''}${hood !== null ? `&hood=${hood}` : ''}`,
     ),
   brands: () => getJson<{ count: number; live_days: number; brands: Brand[] }>('/api/brands'),
   brand: (name: string) =>

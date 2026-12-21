@@ -53,3 +53,15 @@ def hood_outlines() -> dict | None:
         for f in doc["features"]
     ]
     return {"type": "FeatureCollection", "features": features}
+
+
+def hood_features() -> list[dict]:
+    """The raw neighbourhood features (id, name, settlement), or none when the file is missing."""
+    return (_read(HOODS_FILE) or {"features": []})["features"]
+
+
+@functools.lru_cache(maxsize=1)
+def store_positions() -> dict[str, list[float]]:
+    """store_id -> [lat, lon] from the geocoded street address."""
+    doc = _read(POINTS_FILE) or {}
+    return {sid: [float(v[0]), float(v[1])] for sid, v in doc.items() if len(v) > 1}

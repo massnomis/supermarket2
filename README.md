@@ -32,7 +32,7 @@ The API never runs the data pipeline. Keep the Streamlit service (or its refresh
 cache stays current; this app only reads it.
 
 Tests use a stub of the data layer and need no token or cache:
-`~/venvs/supermarket2/bin/python -m pytest -q api/tests`
+`~/venvs/supermarket2/bin/python -m pytest -q api/tests`. Map and place-search tests: `npm test` in `web/`.
 
 ## Pages
 

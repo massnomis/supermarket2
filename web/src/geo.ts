@@ -1,5 +1,5 @@
-// Map helpers: Mercator projection, outline loading and colour scales. No map tiles are
-// fetched from third parties: the map draws area outlines and points as plain SVG.
+// Map helpers: Mercator projection, zoom and pan arithmetic, outline loading and colour scales.
+// Outlines and points are plain SVG; street tiles come from OpenStreetMap.
 
 export type Ring = [number, number][]
 export type Geo = {
@@ -40,12 +40,19 @@ export function project(lon: number, lat: number): [number, number] {
   return [x, y]
 }
 
+// The SVG draws in "local" units: projected units moved next to Israel and scaled up. Raw projected
+// values lose too much precision (in path strings and in the renderer) at street zoom.
+export const SCALE = 10000
+const ORIGIN = project(35, 31.5)
+export const localX = (x: number) => (x - ORIGIN[0]) * SCALE
+export const localY = (y: number) => (y - ORIGIN[1]) * SCALE
+
 export function ringPath(ring: Ring): string {
   return (
     ring
       .map(([lon, lat], i) => {
         const [x, y] = project(lon, lat)
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`
+        return `${i === 0 ? 'M' : 'L'}${localX(x).toFixed(2)},${localY(y).toFixed(2)}`
       })
       .join('') + 'Z'
   )
@@ -56,27 +63,64 @@ export function featurePath(geometry: Geo['features'][number]['geometry']): stri
   return polygons.map((poly) => poly.map(ringPath).join('')).join('')
 }
 
-// Bounds in projected units, from points plus padding; falls back to Israel.
-export function viewFor(points: { lat: number; lon: number }[]): { x: number; y: number; w: number; h: number } {
-  let box = projectedBox(ISRAEL.west, ISRAEL.east, ISRAEL.south, ISRAEL.north)
-  if (points.length > 0) {
-    const xs = points.map((p) => project(p.lon, p.lat))
-    const minX = Math.min(...xs.map((p) => p[0]))
-    const maxX = Math.max(...xs.map((p) => p[0]))
-    const minY = Math.min(...xs.map((p) => p[1]))
-    const maxY = Math.max(...xs.map((p) => p[1]))
-    // Units are 1000 across the world, so 1.2 is about half a degree: enough margin, not a country.
-    const padX = Math.max(1.2, (maxX - minX) * 0.08)
-    const padY = Math.max(1.2, (maxY - minY) * 0.08)
-    box = { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY }
-  }
-  return { x: box.minX, y: box.minY, w: box.maxX - box.minX, h: box.maxY - box.minY }
+// A view is a centre and a scale (projected units per screen pixel).
+export type View = { cx: number; cy: number; upp: number }
+export type Box = { minX: number; maxX: number; minY: number; maxY: number }
+
+export const MAX_ZOOM = 19
+export const MIN_ZOOM = 6
+// Outlines and labels for neighbourhoods appear from this tile zoom.
+export const HOOD_ZOOM = 13
+export const uppAt = (zoom: number) => 1000 / (256 * 2 ** zoom)
+export const zoomOf = (upp: number) => Math.log2(1000 / (256 * upp))
+const clampUpp = (upp: number) => Math.min(uppAt(MIN_ZOOM), Math.max(uppAt(MAX_ZOOM), upp))
+
+export function fitView(box: Box, width: number, height: number): View {
+  const upp = clampUpp(Math.max((box.maxX - box.minX) / width, (box.maxY - box.minY) / height))
+  return { cx: (box.minX + box.maxX) / 2, cy: (box.minY + box.maxY) / 2, upp }
 }
 
-function projectedBox(west: number, east: number, south: number, north: number) {
+// Zoom by `factor` (above 1 is closer), keeping the map point under screen offset (dx, dy) from the centre.
+export function zoomView(view: View, factor: number, dx = 0, dy = 0): View {
+  const upp = clampUpp(view.upp / factor)
+  return { cx: view.cx + dx * (view.upp - upp), cy: view.cy + dy * (view.upp - upp), upp }
+}
+
+// Move by a drag of (dx, dy) screen pixels.
+export function panView(view: View, dx: number, dy: number): View {
+  return { cx: view.cx - dx * view.upp, cy: view.cy - dy * view.upp, upp: view.upp }
+}
+
+export function visibleBox(view: View, width: number, height: number): Box {
+  const w = (width * view.upp) / 2
+  const h = (height * view.upp) / 2
+  return { minX: view.cx - w, maxX: view.cx + w, minY: view.cy - h, maxY: view.cy + h }
+}
+
+export const overlaps = (a: Box, b: Box) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY
+
+export function lonLatBox([west, south, east, north]: number[]): Box {
   const [x0, y0] = project(west, north)
   const [x1, y1] = project(east, south)
   return { minX: x0, maxX: x1, minY: y0, maxY: y1 }
+}
+
+// Bounds in projected units, from points plus padding; falls back to Israel.
+export function boxOfPoints(points: { lat: number; lon: number }[]): Box {
+  if (points.length === 0) return lonLatBox([ISRAEL.west, ISRAEL.south, ISRAEL.east, ISRAEL.north])
+  const xs = points.map((p) => project(p.lon, p.lat))
+  const minX = Math.min(...xs.map((p) => p[0]))
+  const maxX = Math.max(...xs.map((p) => p[0]))
+  const minY = Math.min(...xs.map((p) => p[1]))
+  const maxY = Math.max(...xs.map((p) => p[1]))
+  // Units are 1000 across the world, so 1.2 is about half a degree: enough margin, not a country.
+  return pad({ minX, maxX, minY, maxY }, 1.2)
+}
+
+export function pad(box: Box, least: number): Box {
+  const x = Math.max(least, (box.maxX - box.minX) * 0.08)
+  const y = Math.max(least, (box.maxY - box.minY) * 0.08)
+  return { minX: box.minX - x, maxX: box.maxX + x, minY: box.minY - y, maxY: box.maxY + y }
 }
 
 // Colour scales. Values are fractions in [0, 1]; null is a neutral grey.
@@ -114,57 +158,48 @@ export function pointOf(row: Record<string, unknown>): { lat: number; lon: numbe
   return pick(row.dot_lat, row.dot_lon) ?? pick(row.lat, row.lon)
 }
 
-// OpenStreetMap "standard" raster tiles, laid out in the same projected units as the map.
-// A tile at zoom z covers 1000 / 2^z units; zoom is chosen so about three tiles span the view.
+// OpenStreetMap "standard" raster tiles (they carry place and neighbourhood names), laid out in the
+// same projected units as the map. A tile at zoom z covers 1000 / 2^z units.
 export type Tile = { key: string; url: string; x: number; y: number; size: number }
 
-export function osmTiles(view: { x: number; y: number; w: number; h: number }): Tile[] {
-  let z = Math.min(17, Math.max(1, Math.round(Math.log2(3000 / view.w))))
-  for (;;) {
-    const n = 2 ** z
-    const size = 1000 / n
-    const x0 = Math.max(0, Math.floor(view.x / size))
-    const x1 = Math.min(n - 1, Math.floor((view.x + view.w) / size))
-    const y0 = Math.max(0, Math.floor(view.y / size))
-    const y1 = Math.min(n - 1, Math.floor((view.y + view.h) / size))
-    const count = (x1 - x0 + 1) * (y1 - y0 + 1)
-    if (count <= 64 || z === 1) {
-      const tiles: Tile[] = []
-      for (let tx = x0; tx <= x1; tx++)
-        for (let ty = y0; ty <= y1; ty++)
-          tiles.push({
-            key: `${z}/${tx}/${ty}`,
-            url: `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`,
-            x: tx * size,
-            y: ty * size,
-            size,
-          })
-      return tiles
+export function osmTiles(view: View, width: number, height: number): Tile[] {
+  const z = Math.min(MAX_ZOOM, Math.max(1, Math.round(zoomOf(view.upp))))
+  const n = 2 ** z
+  const size = 1000 / n
+  const box = visibleBox(view, width, height)
+  const tiles: Tile[] = []
+  for (let tx = Math.max(0, Math.floor(box.minX / size)); tx <= Math.min(n - 1, Math.floor(box.maxX / size)); tx++)
+    for (let ty = Math.max(0, Math.floor(box.minY / size)); ty <= Math.min(n - 1, Math.floor(box.maxY / size)); ty++)
+      tiles.push({ key: `${z}/${tx}/${ty}`, url: `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`, x: tx * size, y: ty * size, size })
+  return tiles
+}
+
+const boxes = new WeakMap<Geo['features'][number], Box>()
+export function featureBox(f: Geo['features'][number]): Box {
+  let box = boxes.get(f)
+  if (!box) {
+    const polygons = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+    const points = polygons.flatMap((poly) => poly.flatMap((ring) => ring.map(([lon, lat]) => project(lon, lat))))
+    box = {
+      minX: Math.min(...points.map((p) => p[0])),
+      maxX: Math.max(...points.map((p) => p[0])),
+      minY: Math.min(...points.map((p) => p[1])),
+      maxY: Math.max(...points.map((p) => p[1])),
     }
-    z -= 1
+    boxes.set(f, box)
   }
+  return box
 }
 
 // The bounding box (in projected units) of the outlines whose area_id is in `ids`, or null.
-export function boundsOf(geo: Geo, ids: string[]): { minX: number; maxX: number; minY: number; maxY: number } | null {
+export function boundsOf(geo: Geo, ids: string[]): Box | null {
   const want = new Set(ids)
-  let minX = Infinity
-  let maxX = -Infinity
-  let minY = Infinity
-  let maxY = -Infinity
-  const takeRing = (ring: Ring) => {
-    for (const [lon, lat] of ring) {
-      const [x, y] = project(lon, lat)
-      if (x < minX) minX = x
-      if (x > maxX) maxX = x
-      if (y < minY) minY = y
-      if (y > maxY) maxY = y
-    }
+  const found = geo.features.filter((f) => want.has(f.properties.area_id)).map(featureBox)
+  if (found.length === 0) return null
+  return {
+    minX: Math.min(...found.map((b) => b.minX)),
+    maxX: Math.max(...found.map((b) => b.maxX)),
+    minY: Math.min(...found.map((b) => b.minY)),
+    maxY: Math.max(...found.map((b) => b.maxY)),
   }
-  for (const f of geo.features) {
-    if (!want.has(f.properties.area_id)) continue
-    if (f.geometry.type === 'Polygon') f.geometry.coordinates.forEach(takeRing)
-    else f.geometry.coordinates.forEach((poly) => poly.forEach(takeRing))
-  }
-  return Number.isFinite(minX) ? { minX, maxX, minY, maxY } : null
 }
