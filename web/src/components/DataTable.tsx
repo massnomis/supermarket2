@@ -9,6 +9,8 @@ export type Column<T> = {
   num?: boolean
   dir?: 'auto'
   search?: boolean
+  // Where the cell goes when the table is drawn as cards on a phone.
+  card?: 'title' | 'price' | 'typical' | 'off' | 'where' | 'age'
 }
 
 type Props<T> = {
@@ -21,11 +23,15 @@ type Props<T> = {
   sort?: [number, Direction]
   rowClass?: (row: T) => string
   empty?: string
+  // Draw each row as a card on narrow screens instead of scrolling sideways.
+  cards?: boolean
 }
+
+const cellClass = <T,>(c: Column<T>) => [c.num && 'num', c.card && `card-${c.card}`].filter(Boolean).join(' ') || undefined
 
 // A table that sorts on a header click, filters by text and shows one page at a time,
 // so thousands of rows never go into the page at once. The first column names the row.
-export default function DataTable<T>({ label, rows, columns, rowKey, pageSize = 50, sort, rowClass, empty = 'Nothing to show.' }: Props<T>) {
+export default function DataTable<T>({ label, rows, columns, rowKey, pageSize = 50, sort, rowClass, empty = 'Nothing to show.', cards = false }: Props<T>) {
   const [order, setOrder] = useState<[number, Direction] | null>(sort ?? null)
   const [text, setText] = useState('')
   const [page, setPage] = useState(0)
@@ -64,7 +70,7 @@ export default function DataTable<T>({ label, rows, columns, rowKey, pageSize = 
       {found.length === 0 ? (
         <p className="empty">No rows match “{text}”.</p>
       ) : (
-        <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
+        <div className={cards ? 'table-wrap cards' : 'table-wrap'} role="region" aria-label={label} tabIndex={0}>
           <table>
             <caption className="visually-hidden">{label}. Column headings sort the rows.</caption>
             <thead>
@@ -88,9 +94,9 @@ export default function DataTable<T>({ label, rows, columns, rowKey, pageSize = 
                 <tr key={rowKey(row, view.from + r)} className={rowClass?.(row)}>
                   {columns.map((c, i) =>
                     i === 0 ? (
-                      <th key={i} scope="row" className={c.num ? 'num' : undefined} dir={c.dir}>{c.render(row)}</th>
+                      <th key={i} scope="row" className={cellClass(c)} dir={c.dir}>{c.render(row)}</th>
                     ) : (
-                      <td key={i} className={c.num ? 'num' : undefined} dir={c.dir}>{c.render(row)}</td>
+                      <td key={i} className={cellClass(c)} dir={c.dir}>{c.render(row)}</td>
                     ),
                   )}
                 </tr>

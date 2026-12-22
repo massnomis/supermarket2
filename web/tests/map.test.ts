@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_ZOOM, fitView, lonLatBox, osmTiles, panView, ringPath, uppAt, zoomOf, zoomView } from '../src/geo.ts'
+import { MAX_ZOOM, fitView, lonLatBox, mapHeight, osmTiles, panView, ringPath, uppAt, zoomOf, zoomView } from '../src/geo.ts'
 import { matchPlaces } from '../src/placeSearch.ts'
 
 const country = fitView(lonLatBox([34.2, 29.45, 35.95, 33.35]), 700, 420)
@@ -43,4 +43,9 @@ test('places are found by Hebrew or English name and town', () => {
   assert.deepEqual(matchPlaces(places, 'haifa').map((p) => p.kind), ['town', 'hood'])
   assert.deepEqual(matchPlaces(places, 'הדר haifa').map((p) => p.hood), [7])
   assert.deepEqual(matchPlaces(places, 'akko'), [])
+})
+
+test('a wide map is taller, so it is not mostly the neighbouring countries', () => {
+  assert.equal(mapHeight(360), 420)
+  assert.equal(mapHeight(680), 600)
 })

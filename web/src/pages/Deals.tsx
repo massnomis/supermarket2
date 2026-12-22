@@ -112,13 +112,14 @@ export default function Deals() {
                 rows={rows}
                 rowKey={(d, i) => `${d.barcode}-${d.store_id}-${i}`}
                 pageSize={50}
+                cards
                 columns={[
-                  { header: 'Product', dir: 'auto', value: pages ? undefined : (d) => d.name_en || d.name, search: !pages, render: (d) => d.name_en || d.name },
-                  { header: 'Price', num: true, value: pages ? undefined : (d) => d.price, render: (d) => <>{money(d.price)} <span className="muted small">{d.unit}</span></> },
-                  { header: 'Typical', num: true, render: (d) => money(d.typical) },
-                  { header: 'Off', num: true, value: pages ? undefined : (d) => d.off, render: (d) => <span className="good-text">{pct(-d.off)}</span> },
-                  { header: 'Where', dir: 'auto', search: !pages, value: pages ? undefined : (d) => `${d.banner} ${d.store_name} ${d.city_en}`, render: (d) => <>{d.banner} · {d.store_name}{d.city_en && <span className="muted">, {d.city_en}</span>}</> },
-                  { header: 'Price set', value: pages ? undefined : (d) => d.updated, render: (d) => <Age iso={d.updated} /> },
+                  { header: 'Product', card: 'title', dir: 'auto', value: pages ? undefined : (d) => d.name_en || d.name, search: !pages, render: (d) => d.name_en || d.name },
+                  { header: 'Price', card: 'price', num: true, value: pages ? undefined : (d) => d.price, render: (d) => <>{money(d.price)} <span className="muted small">{d.unit}</span></> },
+                  { header: 'Typical', card: 'typical', num: true, render: (d) => money(d.typical) },
+                  { header: 'Off', card: 'off', num: true, value: pages ? undefined : (d) => d.off, render: (d) => <span className="good-text">{pct(-d.off)}</span> },
+                  { header: 'Where', card: 'where', dir: 'auto', search: !pages, value: pages ? undefined : (d) => `${d.banner} ${d.store_name} ${d.city_en}`, render: (d) => <>{d.banner} · {d.store_name}{d.city_en && <span className="muted">, {d.city_en}</span>}</> },
+                  { header: 'Price set', card: 'age', value: pages ? undefined : (d) => d.updated, render: (d) => <Age iso={d.updated} /> },
                 ]}
               />
               {rows.length < data.count && (
@@ -150,7 +151,7 @@ export default function Deals() {
                 }}
                 dots={rows.slice(0, 500).flatMap((d) => {
                   const p = pointOf(d as unknown as Record<string, unknown>)
-                  return p ? [{ lat: p.lat, lon: p.lon, radius: 2.6, color: priceColor(1 - Math.min(1, d.off / 60)), title: `${d.banner} · ${d.store_name}: ${money(d.price)} (${pct(-d.off)})` }] : []
+                  return p ? [{ lat: p.lat, lon: p.lon, radius: 3.8, color: priceColor(1 - Math.min(1, d.off / 60)), title: `${d.banner} · ${d.store_name}: ${money(d.price)} (${pct(-d.off)})` }] : []
                 })}
                 legend={<span className="small">Greener = deeper discount. Click a town; zoom in to pick a neighbourhood.</span>}
               />

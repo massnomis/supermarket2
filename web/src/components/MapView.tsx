@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import {
-  HOOD_ZOOM, SCALE, boundsOf, boxOfPoints, featureBox, featurePath, fitView, loadOutlines, localX, localY, lonLatBox,
+  HOOD_ZOOM, SCALE, boundsOf, boxOfPoints, featureBox, featurePath, fitView, loadOutlines, localX, localY, lonLatBox, mapHeight,
   osmTiles, overlaps, pad, panView, project, visibleBox, zoomOf, zoomView, type Geo, type View,
 } from '../geo'
 
@@ -52,7 +52,7 @@ function pathOf(f: Feature): string {
 // An SVG map over street tiles: wheel, pinch, double-click and button zoom, drag to move, and
 // neighbourhood outlines when close. Dots and outlines have hover titles; the list on the page
 // beside the map carries the same numbers for keyboard and screen reader users.
-export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height = 420, tiles = true, onAreaClick, selectedArea, outlineUrl = '/api/geo/areas', focusAreas, quiet = false, focusBox, onHoodClick }: Props) {
+export default function MapView({ label, dots = [], outlines = false, fills, areaNote, legend, height: fixedHeight, tiles = true, onAreaClick, selectedArea, outlineUrl = '/api/geo/areas', focusAreas, quiet = false, focusBox, onHoodClick }: Props) {
   const [geo, setGeo] = useState<Geo | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -77,6 +77,8 @@ export default function MapView({ label, dots = [], outlines = false, fills, are
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+
+  const height = fixedHeight ?? mapHeight(width)
 
   // What the page asks to show. Zooming and panning override it until the page asks for something else.
   const areaBox = geo && focusAreas && focusAreas.length > 0 ? boundsOf(geo, focusAreas) : null

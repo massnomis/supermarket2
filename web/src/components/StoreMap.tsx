@@ -39,7 +39,7 @@ export default function StoreMap({
       outlines={areas}
       fills={areas ? fills : undefined}
       areaNote={areas ? note : undefined}
-      dots={points.map((p) => ({ lat: p.lat, lon: p.lon, radius: 2.2, color: '#4ccb7a', title: p.banner }))}
+      dots={points.map((p) => ({ lat: p.lat, lon: p.lon, radius: 3.2, color: '#4ccb7a', title: p.banner }))}
       legend={areas ? <span className="small">Darker = fewer stores; brighter = more stores (up to {count(max)}).</span> : undefined}
     />
   )

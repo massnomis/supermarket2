@@ -26,12 +26,13 @@ export default function SearchBox({ initial = '', autoFocus = false }: { initial
         value={q}
         autoFocus={autoFocus}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search in Hebrew or English, or paste a barcode"
+        placeholder="Product name or barcode"
+        required
         autoComplete="off"
         minLength={2}
         maxLength={80}
       />
-      <button type="submit" disabled={q.trim().length < 2}>
+      <button type="submit">
         Compare prices
       </button>
     </form>

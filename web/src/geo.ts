@@ -75,6 +75,9 @@ export const uppAt = (zoom: number) => 1000 / (256 * 2 ** zoom)
 export const zoomOf = (upp: number) => Math.log2(1000 / (256 * upp))
 const clampUpp = (upp: number) => Math.min(uppAt(MIN_ZOOM), Math.max(uppAt(MAX_ZOOM), upp))
 
+// Israel is tall and narrow: a wide, short map shows mostly the neighbours, so a wider map is also taller.
+export const mapHeight = (width: number) => Math.round(Math.min(600, Math.max(420, width * 0.95)))
+
 export function fitView(box: Box, width: number, height: number): View {
   const upp = clampUpp(Math.max((box.maxX - box.minX) / width, (box.maxY - box.minY) / height))
   return { cx: (box.minX + box.maxX) / 2, cy: (box.minY + box.maxY) / 2, upp }
