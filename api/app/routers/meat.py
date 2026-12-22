@@ -75,7 +75,9 @@ def _build(aisle: str) -> tuple[dict, bool]:
 # Building an aisle takes a minute or more from cold, so the answer is kept and rebuilt behind the
 # reader. Set SUPERMARKETS2_CACHE_DIR to a folder of this app's own to keep it across restarts.
 _DIR = os.environ.get("SUPERMARKETS2_CACHE_DIR", "").strip()
-KEEPER = Keeper(_build, directory=os.path.join(_DIR, "meat") if _DIR else None)
+# The upstream can answer 504 on the big searches for hours. The page dates what it shows, so keep
+# the last complete answer for three days rather than turning a bad day into an error.
+KEEPER = Keeper(_build, max_stale=72 * 3600, directory=os.path.join(_DIR, "meat") if _DIR else None)
 
 
 def warm() -> None:

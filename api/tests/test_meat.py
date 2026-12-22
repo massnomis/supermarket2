@@ -43,3 +43,20 @@ def test_a_barcode_the_upstream_does_not_have_is_not_a_failure(client, fake, mon
     _aisle(setattr_, mod, monkeypatch, {2: OSMNotFound("Not found")})
     assert client.get("/api/meat", params={"aisle": "beef"}).json()["partial"] is False
     meat_router.KEEPER.clear()
+
+
+def test_the_last_complete_meat_answer_outlives_a_day_of_upstream_failures():
+    keeper = meat_router.KEEPER
+    now = [1_000_000.0]
+    old_clock, old_dir = keeper._clock, keeper._dir
+    keeper._clock, keeper._dir = lambda: now[0], None
+    try:
+        keeper.clear()
+        keeper._entries["beef"] = {"value": {}, "partial": False, "built": now[0], "due": now[0]}
+        now[0] += 48 * 3600
+        assert keeper._usable("beef") is not None  # still shown, with its date
+        now[0] += 25 * 3600
+        assert keeper._usable("beef") is None  # past three days it is too old to show
+    finally:
+        keeper._clock, keeper._dir = old_clock, old_dir
+        keeper.clear()
