@@ -12,10 +12,19 @@ from ..bridge import data as D
 from ..bridge import meat_cheese as MC
 from ..errors import upstream
 from ..frames import records
+from ..logic.meat_search import PagedSearch
 from ..refresh import Keeper
 
 router = APIRouter(prefix="/api", tags=["meat"])
 log = logging.getLogger(__name__)
+
+
+if hasattr(D, "raw_search_items"):  # MC.load calls it through the module, so this covers both
+    D.raw_search_items = PagedSearch(
+        lambda term, **page: D.client().search(term, **page),
+        D.raw_search_items,
+        lambda: tuple(term for spec in getattr(MC, "AISLES", {}).values() for term in spec["search"]),
+    )
 
 
 def _failed(barcode: int) -> bool:
@@ -37,14 +46,20 @@ def _build(aisle: str) -> tuple[dict, bool]:
     """(the answer, whether some products could not be priced)."""
     spec = MC.AISLES[aisle]
     # The searches are the same calls MC.load makes one after another; making them side by side
-    # first only fills the data layer's cache. The searches are almost all of a cold build (the
-    # upstream takes tens of seconds for each). Two words at a time, three pages each, fills the
-    # client's cap of six upstream calls without queueing further ahead of other pages.
+    # first only fills the search's cache. They are most of a cold build. Each word reads its pages
+    # in order, so this is two upstream calls at a time.
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(D.raw_search_items, spec["search"]))
     wanted = list(MC.find_products(spec["search"], spec["match"], spec["exclude"]))
     with ThreadPoolExecutor(6) as pool:
         partial = sum(pool.map(_failed, wanted)) > 0.1 * len(wanted)
+    # The same one-in-ten allowance for search rows the upstream would not give.
+    lost_rows = getattr(D.raw_search_items, "lost", lambda term: 0)
+    lost = sum(map(lost_rows, spec["search"]))
+    if lost:
+        got = sum(len(D.raw_search_items(term)) for term in spec["search"])
+        log.warning("%s: %d search rows missing, %d read", aisle, lost, got)
+        partial = partial or lost > 0.1 * (lost + got)
     rows, products = MC.load(aisle)
     stores_meta = D.stores_df().drop_duplicates("store_id") if not rows.empty else None
     aisles = [{"key": k, "label": v["label"]} for k, v in MC.AISLES.items()]
